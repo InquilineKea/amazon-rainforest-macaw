@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Amazon Flight</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:Georgia,'Times New Roman',serif;color:#f4efe2}
+canvas{display:block;position:fixed;inset:0;touch-action:none}
+.ui{transition:opacity .8s}
+body.hide .ui{opacity:0;pointer-events:none}
+#bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:96vw}
+button{font:inherit;font-size:14px;color:#f4efe2;background:rgba(18,28,20,.45);border:1px solid rgba(244,239,226,.35);border-radius:22px;padding:8px 15px;cursor:pointer;backdrop-filter:blur(8px);transition:all .3s}
+button:hover{background:rgba(60,90,60,.6)}
+button.on{background:rgba(244,239,226,.85);color:#16241a}
+#trip.on{background:linear-gradient(90deg,#ff3ea5,#ffb000,#3cf2a0,#5a7bff,#c44bff);color:#fff;border-color:#fff;box-shadow:0 0 24px #c44bff;background-size:300% 100%;animation:hue 4s linear infinite}
+@keyframes hue{to{background-position:300% 0}}
+.sep{width:1px;background:rgba(244,239,226,.3);margin:4px 4px}
+#info{position:fixed;top:16px;left:20px;font-size:13px;line-height:1.6;text-shadow:0 1px 6px rgba(0,0,0,.6);opacity:.85}
+#info h1{font-weight:normal;font-size:20px;margin:0 0 4px;letter-spacing:.12em}
+#help{position:fixed;top:16px;right:20px;font-size:12px;line-height:1.7;text-align:right;text-shadow:0 1px 6px rgba(0,0,0,.6);opacity:.7}
+#toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-size:20px;font-style:italic;text-shadow:0 2px 12px rgba(0,0,0,.7);opacity:0;transition:opacity 1.2s;pointer-events:none;text-align:center}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(8,20,12,.35),rgba(4,10,6,.85));cursor:pointer;transition:opacity 1.5s;z-index:5}
+#start h1{font-weight:normal;font-size:46px;letter-spacing:.25em;margin:0}
+#start p{opacity:.8;font-style:italic}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="info" class="ui"><h1>AMAZON FLIGHT</h1><div id="stats"></div></div>
+<div id="help" class="ui">
+W/S or &uarr;/&darr; &mdash; climb / descend<br>A/D or &larr;/&rarr; &mdash; bank &nbsp;(or drag the mouse)<br>Space &mdash; flap hard &nbsp;&middot;&nbsp; Shift &mdash; slow glide<br>
+C &mdash; call &nbsp;&middot;&nbsp; X &mdash; release flock<br>L &mdash; land on a branch / take off &nbsp;&middot;&nbsp; V &mdash; weather<br>1/2/3 &mdash; bird &nbsp;&middot;&nbsp; T &mdash; ayahuasca<br>Z &mdash; zen autopilot &nbsp;&middot;&nbsp; M &mdash; sound &nbsp;&middot;&nbsp; G &mdash; graphics &nbsp;&middot;&nbsp; H &mdash; hide UI</div>
+<div id="toast"></div>
+<div id="bar" class="ui">
+<button data-bird="macaw" class="on">Scarlet Macaw</button>
+<button data-bird="kite">Black Kite</button>
+<button data-bird="hornbill">Hornbill</button>
+<div class="sep"></div>
+<button id="call">Call the flock</button>
+<button id="land">Land / take off</button>
+<button id="zen" class="on">Zen autopilot</button>
+<button id="wx">Weather: Auto</button>
+<button id="snd" class="on">Sound</button>
+<div class="sep"></div>
+<button id="trip">Ayahuasca</button>
+</div>
+<div id="start"><h1>AMAZON FLIGHT</h1><p>click to take wing &mdash; headphones recommended</p></div>
+<script type="module" src="./main.js"></script>
+</body></html>

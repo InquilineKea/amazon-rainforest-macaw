@@ -1,0 +1,6 @@
+Leaf and bark textures in assets/ are derived from Poly Haven (polyhaven.com) assets island_tree_02, jacaranda_tree and bark_brown_02, licensed CC0.
+
+Scanned tree geometry and trunk textures are derived from Poly Haven island_tree_01 and island_tree_02 (CC0).
+
+The scarlet macaw model (bird.bin, macaw.jpg) is derived from "Scarlet Macaw in Flight - Rigged Bird" by s8819296 (https://sketchfab.com/3d-models/ef6095c4e529416a996d3985fb212499), licensed CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). It was reduced in triangle count and re-posed.
+HDRI sky (sky.jpg, env.jpg and the ambient light coefficients) is derived from Poly Haven kloofendal_38d_partly_cloudy_puresky (CC0).
