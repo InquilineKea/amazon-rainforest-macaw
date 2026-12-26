@@ -4,6 +4,12 @@ An interactive 3D flight simulator: fly a scarlet macaw (or black kite, or great
 
 **Play:** open `index.html` from any static host (e.g. GitHub Pages), click to start.
 
+**AI-assisted work.** The code and this README were written by the Devin coding
+agent between 2026-12-13 and 2026-12-25; apart from this disclosure, every commit that
+carries content is the agent's. The human contribution was the specification. The third-party
+assets are not the agent's work and are credited in
+[assets/CREDITS.txt](assets/CREDITS.txt).
+
 ## Controls
 
 | Key | Action |
