@@ -411,7 +411,7 @@ function treeAt(i, j) {
 }
 function perchOf(t) {   // a real bough of the emergent standing here
   if (!t || !t.em || t.bank < 1) return null; const pc = ARCH[t.sp][t.r2 > .5 ? 1 : 0].perch, S = t.S, w = S * (0.9 + 0.35 * t.r4), ca = Math.cos(t.rot), sa = Math.sin(t.rot);
-  return { key: t.i + ',' + t.j, pos: new V3(t.x + (pc.p.x * ca + pc.p.z * sa) * w, t.g - 0.3 + (pc.p.y + pc.r) * S, t.z + (-pc.p.x * sa + pc.p.z * ca) * w), dir: new V3((pc.d.x * ca + pc.d.z * sa) * w, pc.d.y * S, (-pc.d.x * sa + pc.d.z * ca) * w).normalize() };
+  return { key: t.i + ',' + t.j, r: pc.r * S, fruit: hash2(t.i + 3.3, t.j - 8.8) < 0.6 ? (t.sp === 0 ? 'figs' : 'nuts') : null, pos: new V3(t.x + (pc.p.x * ca + pc.p.z * sa) * w, t.g - 0.3 + (pc.p.y + pc.r) * S, t.z + (-pc.p.x * sa + pc.p.z * ca) * w), dir: new V3((pc.d.x * ca + pc.d.z * sa) * w, pc.d.y * S, (-pc.d.x * sa + pc.d.z * ca) * w).normalize() };
 }
 function findPerch(px, pz, yaw, maxD, skip) {
   let best = null, bs = 1e9;
@@ -420,10 +420,28 @@ function findPerch(px, pz, yaw, maxD, skip) {
   for (let i = ci - R; i <= ci + R; i++) for (let j = cj - R; j <= cj + R; j++) {
     if (hash2(i - 91.7, j + 37.9) <= 0.93) continue; const p = perchOf(treeAt(i, j)); if (!p || p.key === skip) continue;
     const dx = p.pos.x - px, dz = p.pos.z - pz, d = Math.hypot(dx, dz); if (d > maxD || d < 45) continue;
-    const s = d + (yaw == null ? 0 : 140 * (1 - Math.cos(wrap(Math.atan2(-dx, -dz) - yaw)))); if (s < bs) { bs = s; best = p; }
+    const s = d - (p.fruit ? 70 : 0) + (yaw == null ? 0 : 140 * (1 - Math.cos(wrap(Math.atan2(-dx, -dz) - yaw)))); if (s < bs) { bs = s; best = p; }
   }
   return best;
 }
+// fruit: figs and Brazil-nut pods borne in clusters along the main boughs of fruiting emergents; birds that land there eat them
+const FRN = 28, FRMAX = 2000, fruitM = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial(), FRMAX), eaten = new Set(), fruitC = new V3(1e9, 0, 0); let fruitList = [];
+fruitM.frustumCulled = false; fruitM.castShadow = true; fruitM.count = 0; scene.add(fruitM);
+function fruitsOf(p) {
+  const side = new V3().crossVectors(p.dir, new V3(0, 1, 0)).normalize(), upv = new V3().crossVectors(side, p.dir).normalize(), c0 = p.pos.clone().addScaledVector(upv, -p.r), out = [], [ki, kj] = p.key.split(',').map(Number);
+  for (let n = 0; n < FRN; n++) { const cl = n >> 2, o = (hash2(ki + cl * 1.9, kj - cl * 2.3) - .5) * 7.5 + (hash2(ki + n, kj + 5.5) - .5) * .5, a = -Math.PI / 2 + (hash2(ki - n * 1.3, kj + n * .7) - .5) * 3.2, rr = p.r + (p.fruit === 'figs' ? .09 : .13);
+    out.push({ id: p.key + ':' + n, kind: p.fruit, h: hash2(ki + n * 3.7, kj - n), pos: c0.clone().addScaledVector(p.dir, o).addScaledVector(side, Math.cos(a) * rr).addScaledVector(upv, Math.sin(a) * rr) }); }
+  return out;
+}
+function updateFruit(force) {
+  if (!force && Math.hypot(P.pos.x - fruitC.x, P.pos.z - fruitC.z) < 60) return; fruitC.copy(P.pos); fruitList = [];
+  const ci = Math.floor(P.pos.x / CELL), cj = Math.floor(P.pos.z / CELL), R = Math.ceil(190 / CELL), M4 = new THREE.Matrix4(), c = new THREE.Color(); let n = 0;
+  for (let i = ci - R; i <= ci + R; i++) for (let j = cj - R; j <= cj + R; j++) { if (hash2(i - 91.7, j + 37.9) <= 0.93) continue; const p = perchOf(treeAt(i, j)); if (!p || !p.fruit) continue;
+    for (const f of fruitsOf(p)) { if (eaten.has(f.id) || n >= FRMAX) continue; const fig = f.kind === 'figs', r = fig ? .085 + .04 * f.h : .13 + .04 * f.h; M4.makeScale(r, r * (fig ? 1.1 : 1), r).setPosition(f.pos); fruitM.setMatrixAt(n, M4);
+      fruitM.setColorAt(n, fig ? c.setHSL(f.h < .3 ? .22 : .02 + .07 * f.h, .8, f.h < .3 ? .4 : .42) : c.setHSL(.07, .45, .2 + .1 * f.h)); fruitList.push(f); n++; } }
+  fruitM.count = n; fruitM.instanceMatrix.needsUpdate = true; if (fruitM.instanceColor) fruitM.instanceColor.needsUpdate = true;
+}
+function eatFruit(pos) { let b = null, bd = 9; for (const f of fruitList) { const d = f.pos.distanceTo(pos); if (d < bd) { bd = d; b = f; } } if (!b) return false; eaten.add(b.id); updateFruit(true); return true; }
 function perchSpot(perch, k, scale) { const o = [0, .9, -.9, 1.8, -1.8, 2.7, -2.7, 3.4, -3.4][Math.min(k, 8)]; const p = perch.pos.clone().addScaledVector(perch.dir, o); p.y += 0.19 * scale; return p; }
 {
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new V3(), pos = new V3(), up = new V3(0, 1, 0), c = new THREE.Color(), c2 = new THREE.Color(), cb = new THREE.Color();
@@ -717,7 +735,7 @@ function tailGeo(t) {
   return meshOf(o.pos, o.cs, o.uv, o.idx);
 }
 const K = { red: col('#c8101a'), yel: col('#f2c010'), blue: col('#1440b8'), dblue: col('#0b2470'), grn: col('#2f8a2a'), ivory: col('#e9dfc6'), blk: col('#101010'), wht: col('#f1eee6'),
-  br: col('#553a24'), dbr: col('#2c1d12'), tan: col('#9b7a54'), grey: col('#8a8072'), horn: col('#eeb022'), cream: col('#e6d59c'), gold: col('#f0ae12'), teal: col('#1690c0'), iris: col('#e8dc9a') };
+  br: col('#553a24'), dbr: col('#2c1d12'), tan: col('#9b7a54'), grey: col('#8a8072'), horn: col('#eeb022'), cream: col('#e6d59c'), gold: col('#f0ae12'), teal: col('#1690c0'), cob: col('#1a3fc4'), iris: col('#e8dc9a') };
 const mix = (a, b, t) => a.clone().lerp(b, clamp(t, 0, 1));
 function eyes(g, x, y, z, r, iris) { for (const s of [-1, 1]) { ell(g, [r, r, r], [s * x, y, z], iris); ell(g, [r * 0.62, r * 0.62, r * 0.62], [s * (x + r * 0.55), y, z - r * 0.1], K.blk); } }
 function macawSpec(name, body, belly, w1, w2, w3, tailA, tailB) {
@@ -739,7 +757,9 @@ function macawSpec(name, body, belly, w1, w2, w3, tailA, tailB) {
 const SPECIES = {
   macaw: macawSpec('Scarlet Macaw', K.red, K.red, K.red, K.yel, K.blue, K.red, K.blue),
   bluegold: macawSpec('Blue-and-yellow Macaw', K.teal, K.gold, K.teal, K.teal, K.blue, K.teal, K.blue),
-  green: macawSpec('Military Macaw', K.grn, K.grn, K.grn, K.grn, K.teal, K.red, K.teal),
+  hyacinth: Object.assign(macawSpec('Hyacinth Macaw', K.cob, K.cob, K.cob, K.cob, K.dblue, K.cob, K.dblue), { scale: 2.3, hy: 1 }),
+  green: Object.assign(macawSpec('Military Macaw', K.grn, K.grn, K.grn, K.grn, K.teal, K.red, K.teal), { hy: 2 }),
+  spix: Object.assign(macawSpec("Spix's Macaw", K.teal, K.teal, K.teal, K.teal, K.blue, K.teal, K.blue), { scale: 1.35, hy: 3 }),
   kite: {
     name: 'Black Kite', kind: 'kite', scale: 2.2, speed: 16, LD: 14, flap: { f: 2.5, amp: 0.5, pat: t => sstep(0.7, 0.9, Math.sin(t * 0.45)) },
     wing: { S: 0.8, C: 0.25, sweep: 0.1, joint: 0.42, fingers: 5, col: (u, v) => { const band = Math.exp(-Math.pow((v - 0.22 - u * 0.15) * 6, 2)); return mix(mix(K.br, K.dbr, v * 0.8 + u * 0.5), K.tan, band * 0.8 * (1 - u * .5)); } },
@@ -778,10 +798,17 @@ vec3 wingT(vec3 v, vec3 p, float isPos) {
   return q + piv;
 }
 `;
-function scanMat(lod) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0, side: THREE.DoubleSide, map: lod ? null : scan.tex, vertexColors: !!lod }), u = { value: new THREE.Vector4() };
+function scanMat(lod, hy) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0, side: THREE.DoubleSide, map: lod ? null : scan.tex, vertexColors: !!lod }), u = { value: new THREE.Vector4() }, uh = { value: hy || 0 };
   m.userData.u = u;
-  m.onBeforeCompile = s => { s.uniforms.uWing = u; s.vertexShader = WING_GLSL + s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = wingT(objectNormal, position, 0.0);').replace('#include <begin_vertex>', 'vec3 transformed = wingT(position, position, 1.0);'); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.3;'); };
+  m.onBeforeCompile = s => { s.uniforms.uWing = u; s.uniforms.uHy = uh; s.vertexShader = WING_GLSL + s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = wingT(objectNormal, position, 0.0);').replace('#include <begin_vertex>', 'vec3 transformed = wingT(position, position, 1.0);'); s.fragmentShader = 'uniform float uHy;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  if (uHy > 0.5) {   // recolour the scanned scarlet plumage for other macaws: 1 hyacinth, 2 military, 3 Spix's
+    vec3 c0 = diffuseColor.rgb; float mx = max(c0.r, max(c0.g, c0.b)), mn = min(c0.r, min(c0.g, c0.b)), sat = (mx - mn) / max(mx, 0.001);
+    float pale = smoothstep(0.42, 0.18, sat) * smoothstep(0.35, 0.6, mx), l = dot(c0, vec3(0.45, 0.4, 0.15)), blue = smoothstep(-0.02, 0.08, c0.b - c0.r);
+    if (uHy < 1.5) diffuseColor.rgb = mix(vec3(0.016, 0.07, 0.48) * (0.55 + 1.3 * l), vec3(0.9, 0.62, 0.05), pale);
+    else if (uHy < 2.5) diffuseColor.rgb = mix(mix(vec3(0.1, 0.36, 0.05) * (0.5 + 1.6 * l), c0 * vec3(0.5, 1.0, 1.1), blue), vec3(0.85, 0.8, 0.75), pale);
+    else diffuseColor.rgb = mix(vec3(0.035, 0.14, 0.34) * (0.6 + 1.3 * l), vec3(0.4, 0.47, 0.52), max(pale, 0.15));
+  }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.3;'); };
   return m;
 }
 Promise.all([fetch('assets/bird.json').then(r => r.json()), fetch('assets/bird.bin').then(r => r.arrayBuffer()), new THREE.TextureLoader().loadAsync('assets/macaw.jpg')]).then(([man, buf, tex]) => {
@@ -817,7 +844,7 @@ function makeBird(spec, hi) {
   let ph = Math.random() * 6, act = 1, tk = 0, lg = 0;
   let sm = null;
   const bird = { group, spec, flapped: false, act: 1,
-    useScan() { if (sm) return; for (const c of inner.children) c.visible = false; sm = new THREE.Mesh(scan.geos[hi ? 0 : 1], scanMat(hi ? 0 : 1)); sm.position.y = -0.05; sm.castShadow = true; sm.frustumCulled = false; inner.add(sm); },
+    useScan() { if (sm) return; for (const c of inner.children) c.visible = false; sm = new THREE.Mesh(scan.geos[hi ? 0 : 1], scanMat(hi ? 0 : 1, spec.hy)); sm.position.y = -0.05; sm.castShadow = true; sm.frustumCulled = false; inner.add(sm); },
     update(dt, actT, fold = 0, tuck = 0, legAmt = 0, bodyPitch = 0) {
       act += (actT - act) * Math.min(1, dt * 4); tk += (tuck - tk) * Math.min(1, dt * 3); lg += (legAmt - lg) * Math.min(1, dt * 5);
       const p0 = ph; ph += dt * spec.flap.f * 6.283 * (0.55 + 0.6 * act);
@@ -831,7 +858,7 @@ function makeBird(spec, hi) {
       inner.position.y = -s * 0.03 * amp; tail.rotation.x = -0.05 + s * 0.05 * amp - 0.25 * tk;
       legs.visible = lg > 0.04; legs.scale.setScalar(Math.max(lg, 0.05)); legs.rotation.x = -bodyPitch;
     } };
-  if (spec === SPECIES.macaw && !Q.get('noscan')) { scan.birds.push(bird); if (scan.ready) bird.useScan(); }
+  if ((spec === SPECIES.macaw || spec.hy) && !Q.get('noscan')) { scan.birds.push(bird); if (scan.ready) bird.useScan(); }
   return bird;
 }
 
@@ -874,7 +901,7 @@ function placeAnchor(a, ahead) {
   a.pos.set(P.pos.x - Math.sin(ang) * r, 0, P.pos.z - Math.cos(ang) * r); a.pos.y = floorAt(a.pos.x, a.pos.z) + 15; a.yaw = Math.random() * 6.28; a.seed = Math.random() * 100;
 }
 for (let i = 0; i < 7; i++) { const a = { pos: new V3(), yaw: 0, seed: 0, vel: new V3(), perch: null, pu: 0, pt: i < 2 ? 3 : 20 + Math.random() * 70 }; anchors.push(a); placeAnchor(a, false); }
-['macaw', 'macaw', 'bluegold', 'bluegold', 'macaw', 'macaw', 'green', 'green', 'bluegold', 'bluegold', 'macaw', 'macaw', 'green', 'macaw'].forEach((k, i) => {
+['macaw', 'macaw', 'bluegold', 'bluegold', 'green', 'green', 'hyacinth', 'hyacinth', 'green', 'green', 'macaw', 'macaw', 'green', 'macaw'].forEach((k, i) => {
   const b = makeBird(SPECIES[k]); scene.add(b.group); const a = anchors[i >> 1];
   npcs.push({ b, a, side: i % 2 ? 1 : -1, pos: a.pos.clone().add(new V3(i % 2 * 4, 0, 0)), vel: new V3(0, 0, -15), state: 'wild', timer: 0, slot: 0, yaw: 0, roll: 0, pitch: 0, ps: 0, land: null, spot: null });
 });
@@ -999,12 +1026,21 @@ function tripLoop() {
   }
   setTimeout(tripLoop, [240, 240, 480, 720][Math.floor(Math.random() * 4)]);
 }
+// ---------- one lone Spix's macaw: always far off, never joins the flock ----------
+const spix = { b: null, c: new V3(), y: 60, seen: false, callT: 40 };
+function updateSpix(dt) {
+  if (!spix.b) { spix.b = makeBird(SPECIES.spix); scene.add(spix.b.group); spix.c.copy(P.pos); }
+  spix.c.lerp(P.pos, Math.min(1, dt * 0.12)); const w = T * 0.045 + 2, r = 150 + 45 * Math.sin(T * 0.021), x = spix.c.x + Math.cos(w) * r, z = spix.c.z + Math.sin(w) * r, ty = Math.max(floorAt(x, z) + 14, P.pos.y - 4) + 5 * Math.sin(T * 0.13);
+  spix.y += (ty - spix.y) * Math.min(1, dt * 0.6); const g = spix.b.group; g.position.set(x, spix.y, z); g.rotation.set(0, Math.atan2(Math.sin(w), -Math.cos(w)), -0.12); spix.b.update(dt, 0.9);
+  if (!spix.seen && T > 25 && P.mode === 'fly') { spix.seen = true; toast("Far off, a lone Spix's macaw crosses the canopy"); }
+  if (AC && (spix.callT -= dt) < 0) { spix.callT = 45 + Math.random() * 60; fl.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw)); squawk('macaw', 0.05, clamp(((x - P.pos.x) * fl.x + (z - P.pos.z) * fl.z) / 120, -1, 1), 1.08); }
+}
 // ---------- clay-lick residents ----------
 let lickSq = 6, placeT = 0, placeNow = '';
 function updateLicks(dt) {
   for (const L of LICKS) {
     const d = Math.hypot(L.pos.x - P.pos.x, L.pos.z - P.pos.z); if (d > 900) continue;
-    if (!L.birds.length) ['macaw', 'bluegold', 'macaw', 'green', 'macaw', 'bluegold', 'macaw', 'macaw', 'green'].forEach((k, i) => {
+    if (!L.birds.length) ['macaw', 'green', 'macaw', 'green', 'macaw', 'bluegold', 'green', 'macaw', 'green'].forEach((k, i) => {
       const b = makeBird(SPECIES[k]), s = -44 + i * 11 + (hash2(i, L.z) - .5) * 5, v = i % 2 ? 0.32 : 0.78; lickPt(L, s, v, b.group.position); b.group.position.x -= L.side * 0.42; b.group.position.y += 0.3;
       scene.add(b.group); L.birds.push({ b, yaw: Math.atan2(-L.side, 0) + (hash2(i, 7) - .5) * 0.9, pitch: 0.75 + hash2(i, 3) * 0.35, ph: i * 1.7 }); for (let q = 0; q < 30; q++) b.update(0.1, 0, 0, 1, 1, 0.8);
     });
@@ -1069,7 +1105,7 @@ function begin() { const s = $('start'); if (!s) return; s.style.opacity = 0; se
 $('start').onclick = begin;
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); if (e.repeat) return; keys[k] = true; begin();
-  if (k === '1') setSpecies('macaw'); if (k === '2') setSpecies('kite'); if (k === '3') setSpecies('hornbill');
+  if (k === '1') setSpecies('macaw'); if (k === '2') setSpecies('kite'); if (k === '3') setSpecies('hornbill'); if (k === '4') setSpecies('hyacinth'); if (k === '5') setSpecies('green');
   if (k === 't') setTrip(!tripOn); if (k === 'c') callFlock(); if (k === 'x') releaseFlock(); if (k === 'z') setZen(!auto); if (k === 'm') setSound(!soundOn);
   if (k === 'l') requestLand(false); if (k === 'j') travel(); if (k === 'v') $('wx').click();
   if (k === 'h') document.body.classList.toggle('hide'); if (k === 'g') setGfx(!gfxHigh); if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
@@ -1227,7 +1263,7 @@ function thermalAt(x, y, z, f) { if (groundH(x, z) < 2) return -0.3; return Math
 function requestLand(silent) {
   if (P.mode === 'perched') return takeOff(); if (P.mode === 'toPerch') { P.mode = 'fly'; P.perch = null; return; } if (P.mode !== 'fly') return;
   const p = findPerch(P.pos.x, P.pos.z, P.yaw, 340); if (!p) { if (!silent) toast('No emergent tree or clay lick in reach \u2014 fly on over the forest'); return; }
-  P.perch = p; P.mode = 'toPerch'; P.landT = T; P.autoPerch = !!silent; if (!silent) toast(p.lick ? 'Gliding in to the clay lick\u2026' : 'Gliding in to a bough of an emergent tree\u2026');
+  P.perch = p; P.mode = 'toPerch'; P.landT = T; P.autoPerch = !!silent; if (!silent) toast(p.lick ? 'Gliding in to the clay lick\u2026' : p.fruit ? 'Gliding in to a fruiting ' + (p.fruit === 'figs' ? 'fig' : 'Brazil-nut tree') + '\u2026' : 'Gliding in to a bough of an emergent tree\u2026');
 }
 function takeOff() { if (SPECIES[speciesKey].kind === 'macaw') squawk('macaw', 0.22, 0, 1.05); P.mode = 'fly'; P.perch = null; P.land = null; P.vel.set(-Math.sin(P.yaw) * 7, 5, -Math.cos(P.yaw) * 7); P.cmd = 0.35; P.grace = T + 3; P.nextPerch = T + 80 + Math.random() * 50; }
 const FRZ = !!Q.get('frz');
@@ -1249,12 +1285,13 @@ function step(dt) {
   const autoOn = auto && T - lastManual > 3, sp = SPECIES[speciesKey];
   if (P.mode === 'perched') {
     P.vel.set(0, 0, 0); P.speed = 0; P.roll = 0;
-    const peck = P.perch && P.perch.lick ? 0.85 + 0.45 * Math.pow(Math.max(0, Math.sin((T - P.perchT) * 2.6)), 6) * sstep(0.25, 0.6, Math.sin((T - P.perchT) * 0.45 + 1)) : 0.6;   // clinging to the clay, biting off mouthfuls
+    if (P.perch && P.perch.fruit && T > P.biteT) { P.biteT = T + 2.4; if (eatFruit(P.pos)) P.food = (P.food || 0) + 1; else P.perch.fruit = null; }
+    const peck = P.perch && (P.perch.lick || P.perch.fruit) ? 0.85 + 0.45 * Math.pow(Math.max(0, Math.sin((T - P.perchT) * 2.6)), 6) * sstep(0.25, 0.6, Math.sin((T - P.perchT) * 0.45 + 1)) : 0.6;   // clinging to the clay, biting off mouthfuls
     P.pitch += (peck - P.pitch) * Math.min(1, dt * 9);
     player.update(dt, 0, 0, 1, 1, P.pitch);
     if (boostK || climb > 0.3 || (P.autoPerch && auto && T - P.perchT > 16)) takeOff();
   } else if (P.mode === 'final') {
-    if (stepLand(P, dt)) { P.mode = 'perched'; P.perchT = T; P.vel.set(0, 0, 0); if (!P.autoPerch) toast(P.perch.lick ? 'On the clay lick, eating clay with the flock \u2014 Space to take off' : 'Perched \u2014 Space to take off'); }
+    if (stepLand(P, dt)) { P.mode = 'perched'; P.perchT = T; P.biteT = T + 1.5; P.vel.set(0, 0, 0); if (!P.autoPerch) toast(P.perch.lick ? 'On the clay lick, eating clay with the flock \u2014 Space to take off' : P.perch.fruit ? (P.perch.fruit === 'figs' ? 'Feeding on wild figs' : 'Cracking Brazil-nut pods') + ' \u2014 Space to take off' : 'Perched \u2014 Space to take off'); }
     P.speed = P.vel.length(); player.update(dt, 1.2, 0, 0, sstep(0.4, 0.8, P.land.s), P.pitch);
     if (player.flapped) whoosh(0.04, 500);
   } else {
@@ -1311,7 +1348,7 @@ function step(dt) {
   }
   P.fwd.set(-Math.sin(P.yaw) * Math.cos(P.pitch), Math.sin(P.pitch), -Math.cos(P.yaw) * Math.cos(P.pitch));
   player.group.position.copy(P.pos); player.group.rotation.set(P.pitch, P.yaw, P.roll);
-  updateNpcs(dt); updateCars(dt); updateLicks(dt); updateNature(dt, T, P.pos, W.rain);
+  updateNpcs(dt); updateCars(dt); updateLicks(dt); updateNature(dt, T, P.pos, W.rain); updateFruit(); updateSpix(dt);
   if (Math.hypot(P.pos.x - treeC.x, P.pos.z - treeC.z) > 50) rebuildTrees(P.pos.x + P.fwd.x * 40, P.pos.z + P.fwd.z * 40);
   if (Math.hypot(P.pos.x - farC.x, P.pos.z - farC.z) > 220) rebuildFar(P.pos.x + P.fwd.x * 150, P.pos.z + P.fwd.z * 150);
   sun.target.position.copy(P.pos); sun.position.copy(P.pos).addScaledVector(sunDir, 800);
@@ -1351,7 +1388,7 @@ function render() {
   if ((statT -= 0.016) < 0) {
     statT = 0.3; const autoOn2 = auto && T - lastManual > 3; let fc = 0, nd = 1e9, nn = null; npcs.forEach(n => { if (n.state === 'follow') fc++; else { const d = n.pos.distanceTo(P.pos); if (d < nd) { nd = d; nn = n; } } });
     let dir = ''; if (nn) { const a = wrap(Math.atan2(-(nn.pos.x - P.pos.x), -(nn.pos.z - P.pos.z)) - P.yaw); dir = Math.abs(a) < 0.5 ? 'ahead' : Math.abs(a) > 2.4 ? 'behind' : a > 0 ? 'to your left' : 'to your right'; }
-    const st = P.mode === 'perched' ? 'Perched' : P.mode === 'toPerch' || P.mode === 'final' ? 'Coming in to land' : P.eff < 0.05 ? (P.th > 0.8 ? 'Soaring on a thermal' : 'Gliding') : 'Flapping';
+    const st = P.mode === 'perched' ? (P.perch && P.perch.fruit ? 'Feeding \u00b7 ' + (P.food || 0) + ' eaten' : P.perch && P.perch.lick ? 'Eating clay' : 'Perched') : P.mode === 'toPerch' || P.mode === 'final' ? 'Coming in to land' : P.eff < 0.05 ? (P.th > 0.8 ? 'Soaring on a thermal' : 'Gliding') : 'Flapping';
     statsEl.innerHTML = `${sp.name} &middot; ${st}<br>${Math.round(P.pos.y)} m &middot; ${Math.round(P.speed * 3.6)} km/h &middot; ${P.vel.y >= 0 ? '+' : ''}${P.vel.y.toFixed(1)} m/s<br>${WXN[wxCur]} &middot; wind ${Math.round(W.wind * W.gust * 3.6)} km/h<br>` + (fc ? `Flying with ${fc} macaw${fc > 1 ? 's' : ''}<br>` : '') + (nn ? `Wild macaws ${Math.round(nd)} m ${dir}${nn.ps === 3 ? ' (perched)' : ''}` : '') + (autoOn2 ? '<br><i>zen autopilot</i>' : '');
   }
 }
@@ -1367,6 +1404,6 @@ if (Q.get('follow')) npcs.slice(0, 6).forEach(n => { n.state = 'follow'; n.pos.c
 if (Q.get('hide')) document.body.classList.add('hide');
 initNature({ scene, groundH, floorAt, riverX, cityM, nearRoad, hash2, toast, fwd: P.fwd, dirty: () => { treeC.x = 1e9; }, lickNear: (x, z) => LICKS.some(L => Math.abs(z - L.z) < 140), fwdFix: { capy: 0, jag: 0, toucan: 0, dolphin: 0 }, pitchSign: { dolphin: 1 } });
 window.__aud = () => ({ state: AC && AC.state, macaw: SMP.macaw.length, forest: !!SMP.forest, howler: !!SMP.howler, playing: macawN });
-window.__dbg = { natureDbg, requestLand, travel, P, npcs, camPos, camera, step, W, anchors, render, renderer, info: () => renderer.info.render.calls + " tris " + renderer.info.render.triangles };
+window.__dbg = { natureDbg, spix, fruit: () => [fruitM.count, P.food, P.perch && P.perch.fruit],  requestLand, travel, P, npcs, camPos, camera, step, W, anchors, render, renderer, info: () => renderer.info.render.calls + " tris " + renderer.info.render.triangles };
 for (let i = 0, n = +(Q.get('warp') || 0) * 30; i < n; i++) { if (Q.get('keys')) for (const k of Q.get('keys').split(',')) keys[k] = (i > n - 60); step(1 / 30); }
 requestAnimationFrame(frame);
