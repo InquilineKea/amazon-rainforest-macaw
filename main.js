@@ -308,7 +308,11 @@ const SP = [
   { name: 'inga', leaf: 1, trunk: .42, r: .02, n0: 3, n: 2, lead: 1, depth: 4, spread: .6, up: .4, ratio: .7, len: .27, cs: .06, butt: 0, liana: 1, core: 1, bark: [2.1, 2.0, 1.9], hues: [.22, .27, .3, .16] },
   { name: 'cecropia', leaf: 3, trunk: .5, r: .016, n0: 3, n: 2, depth: 2, spread: .85, up: .55, ratio: .8, len: .26, cs: .12, cl: 1, butt: 0, liana: 0, core: 0, bark: [3.0, 3.0, 2.8], hues: [.24, .28, .2] },
   { name: 'palm', leaf: 2, palm: 1, r: .011, core: 0, bark: [2.2, 2.0, 1.7], hues: [.26, .3, .22] },
-  { name: 'ipe', leaf: 4, trunk: .4, r: .022, n0: 3, n: 3, depth: 4, spread: .75, up: .3, ratio: .68, len: .27, cs: .05, butt: 0, liana: 0, core: 1, bark: [1.5, 1.4, 1.3], hues: [.14, .92, .78, .13, .9] }
+  { name: 'ipe', leaf: 4, trunk: .4, r: .022, n0: 3, n: 3, depth: 4, spread: .75, up: .3, ratio: .68, len: .27, cs: .05, butt: 0, liana: 0, core: 1, bark: [1.5, 1.4, 1.3], hues: [.14, .92, .78, .13, .9] },
+  { name: 'parkia', leaf: 1, trunk: .55, r: .022, n0: 5, n: 3, depth: 3, spread: 1.35, up: .05, ratio: .62, len: .34, cs: .06, butt: 0, liana: 1, core: 1, bark: [1.7, 1.65, 1.6], hues: [.25, .29, .22] },
+  { name: 'capirona', leaf: 0, trunk: .7, r: .014, n0: 3, n: 2, depth: 3, spread: .5, up: .5, ratio: .6, len: .16, cs: .04, butt: 0, liana: 0, core: 1, bark: [2.3, 1.5, 1.0], hues: [.3, .33, .27] },
+  { name: 'hevea', leaf: 0, trunk: .5, r: .017, n0: 4, n: 2, lead: 1, depth: 3, spread: .7, up: .35, ratio: .7, len: .22, cs: .05, butt: 0, liana: 0, core: 1, bark: [2.5, 2.4, 2.2], hues: [.3, .33, .16] },
+  { name: 'snag', leaf: 0, trunk: .5, r: .022, n0: 3, n: 2, depth: 3, spread: .8, up: .3, ratio: .6, len: .2, cs: .0005, butt: 0, liana: 0, core: 0, bark: [2.7, 2.6, 2.5], hues: [.1] }
 ];
 function growTree(sp, seed) {
   let s = seed * 9301 + 49297; const R = () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
@@ -351,6 +355,8 @@ function growTree(sp, seed) {
   for (let k = 0; k < 2; k++) { const e = p.clone().addScaledVector(d, sp.trunk / 3); segs.push([p, e, sp.r * (1.25 - k * .12), sp.r * (1.13 - k * .12), 0]); p = e; d.add(v((R() - .5) * .08, 0, (R() - .5) * .08)).normalize(); }
   grow(p, d, sp.trunk / 3, sp.r, 0);
   for (let k = 0; k < sp.butt; k++) { const a = k / sp.butt * 6.283 + R() * .4, w = .05 + R() * .035; segs.push([v(Math.cos(a) * w, -0.03, Math.sin(a) * w), v(0, .1 + R() * .08, 0), sp.r * .75, sp.r * .3, 0]); }
+  // the limb a bird would pick: the most level of the great boughs, under the leaf canopy
+  let perch = null, ps = -9; for (const [a, b, r0, , dp] of segs) { if (dp !== 1) continue; const dy = Math.abs(b.y - a.y) / a.distanceTo(b), sc = -dy; if (sc > ps) { ps = sc; perch = { p: a.clone().lerp(b, .5), d: b.clone().sub(a).normalize(), r: r0 * .93 }; } }
   const br = segs.filter(s => s[4] >= 2);
   for (let k = 0; k < sp.liana; k++) {   // lianas hang from the limbs
     const [, e] = br[Math.floor(R() * br.length)]; let q = e.clone(); const drift = v((R() - .5) * .05, 0, (R() - .5) * .05), n = 4, drop = (q.y - .02) * (.5 + .5 * R());
@@ -377,36 +383,34 @@ function growTree(sp, seed) {
   };
   const wood = (maxD, rs) => mergeGeos(segs.filter(s => s[4] <= maxD || (s[4] === 9 && maxD > 3)).map(([a, b, r0, r1, dp]) => limb(a, b, r0, r1, dp === 9 ? 3 : Math.max(3, rs - dp)))).scale(k, k, k);
   const per = sp.cl || 2, ev = Math.max(1, Math.round(tips.length * per / 120));
-  return { hi: { wood: wood(9, 7), leaves: leaves(1, 1, per) }, lo: { wood: wood(1, 5), leaves: leaves(ev, 1.75, 1) }, cy: cy * k, rx: (rx + sp.cs) * k, ry: Math.max((top - lo) / 2 + sp.cs, rx * .45) * k };
+  return { perch: { p: perch.p.multiplyScalar(k), d: perch.d, r: perch.r * k }, hi: { wood: wood(9, 7), leaves: leaves(1, 1, per) }, lo: { wood: wood(1, 5), leaves: leaves(ev, 1.75, 1) }, cy: cy * k, rx: (rx + sp.cs) * k, ry: Math.max((top - lo) / 2 + sp.cs, rx * .45) * k };
 }
 function meshOf(pos, cs, uv, idx, nor) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); if (nor) g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); else g.computeVertexNormals(); return g; }
 // two individuals of every species
 const ARCH = SP.map((sp, si) => [0, 1].map(vr => {
   const t = growTree(sp, si * 7 + vr * 3 + 1), lm = leafMats[sp.leaf];
-  return { sp, cy: t.cy, rx: t.rx, ry: t.ry, lod: [{ cap: C0, wood: inst(t.hi.wood, woodMat, C0, true), leaves: inst(t.hi.leaves, lm, C0, true), n: 0 }, { cap: C1, wood: inst(t.lo.wood, woodMat, C1, false), leaves: inst(t.lo.leaves, lm, C1, true), n: 0 }] };
+  return { sp, perch: t.perch, cy: t.cy, rx: t.rx, ry: t.ry, lod: [{ cap: C0, wood: inst(t.hi.wood, woodMat, C0, true), leaves: inst(t.hi.leaves, lm, C0, true), n: 0 }, { cap: C1, wood: inst(t.lo.wood, woodMat, C1, false), leaves: inst(t.lo.leaves, lm, C1, true), n: 0 }] };
 }));
 const FLAT = [0.6, 0.45, 0.4], SEED = [1, 7, 13];
 const cores = SEED.map((s, k) => inst(crownGeo(s, FLAT[k], 10, 7), treeMat, C1 * 4, false));
 const farCrowns = SEED.map((s, k) => inst(crownGeo(s, FLAT[k], 12, 8), treeMat, FMAX, false));
-function perchGeo() { const v = (x, y, z) => new V3(x, y, z); return mergeGeos([limb(v(0, 0.8, 0), v(0.2, 1.2, 0.05), 0.011, 0.0045), limb(v(0.2, 1.2, 0.05), v(0.38, 1.215, 0.1), 0.0045, 0.003), limb(v(0, 0.9, 0), v(-0.14, 1.17, -0.08), 0.01, 0.003)]); }
-const perchLimbs = inst(perchGeo(), barkMat, 1200, true);
 const WHITE = new THREE.Color(1, 1, 1), treeC = new V3(1e9, 0, 0), farC = new V3(1e9, 0, 0);
-const HSP = [[42, 12], [40, 10], [24, 10], [22, 9], [27, 10], [12, 9], [13, 11], [22, 8]];
+const HSP = [[42, 12], [40, 10], [24, 10], [22, 9], [27, 10], [12, 9], [13, 11], [22, 8], [30, 8], [28, 8], [24, 8], [18, 12]];
 function treeAt(i, j) {
   const r1 = hash2(i, j), r2 = hash2(i + 57.3, j - 13.1), r3 = hash2(i - 91.7, j + 37.9), r4 = hash2(i + 5.5, j + 71.3);
   const x = (i + r1) * CELL, z = (j + r2) * CELL, g = groundH(x, z); if (g < 0.6 || cityM(x, z) > 0.3 || nearRoad(x, z, 34)) return null;
   for (const L of LICKS) if (Math.abs(z - L.z) < 100) { const d = (x - riverX(z)) * L.side; if (d > 110 && d < 205) return null; }
-  const em = r3 > 0.93; let sp;
+  const em = r3 > 0.93; let sp; const gap = !em && fbm(x * .011 + 50, z * .011 + 90, 2) > .66; if (gap && r4 < .55) return null;   // tree-fall gaps, colonised by cecropia
   if (em) sp = r1 > .5 ? 0 : 1; else if (r4 > 0.984) sp = 7; else {
     const riv = 1 - sstep(2, 10, g), u = hash2(i * 1.37 + 9.1, j * 0.71 - 4.3), pal = fbm(x * .006 + 31, z * .006 + 17, 2);
-    sp = u < riv * .45 ? 5 : u < riv * .8 || (pal > .6 && u < .6) ? 6 : u < .07 ? 5 : r3 < .31 ? 2 : r3 < .62 ? 3 : 4;
+    sp = u < riv * .45 ? 5 : u < riv * .8 || (pal > .6 && u < .6) ? 6 : gap || u < .07 ? 5 : u > .96 ? 11 : u > .86 ? 8 : u > .76 ? 9 : u > .66 ? 10 : r3 < .31 ? 2 : r3 < .62 ? 3 : 4;
   }
   const H = em ? 38 + r1 * 8 : HSP[sp][0] + r2 * HSP[sp][1];
   return { i, j, x, z, g, r1, r2, r3, r4, em, sp, bank: sstep(0.4, 3.5, g), H, S: em ? H * 1.12 : H, rot: r3 * 40 };
 }
-function perchOf(t) {
-  if (!t || !t.em || t.bank < 1) return null; const H = t.H, ca = Math.cos(t.rot), sa = Math.sin(t.rot);
-  return { key: t.i + ',' + t.j, pos: new V3(t.x + (PL.x * ca + PL.z * sa) * H, t.g + PL.y * H + 0.0038 * H, t.z + (-PL.x * sa + PL.z * ca) * H), dir: new V3(PD.x * ca + PD.z * sa, PD.y, -PD.x * sa + PD.z * ca) };
+function perchOf(t) {   // a real bough of the emergent standing here
+  if (!t || !t.em || t.bank < 1) return null; const pc = ARCH[t.sp][t.r2 > .5 ? 1 : 0].perch, S = t.S, w = S * (0.9 + 0.35 * t.r4), ca = Math.cos(t.rot), sa = Math.sin(t.rot);
+  return { key: t.i + ',' + t.j, pos: new V3(t.x + (pc.p.x * ca + pc.p.z * sa) * w, t.g - 0.3 + (pc.p.y + pc.r) * S, t.z + (-pc.p.x * sa + pc.p.z * ca) * w), dir: new V3((pc.d.x * ca + pc.d.z * sa) * w, pc.d.y * S, (-pc.d.x * sa + pc.d.z * ca) * w).normalize() };
 }
 function findPerch(px, pz, yaw, maxD, skip) {
   let best = null, bs = 1e9;
@@ -438,7 +442,7 @@ function perchSpot(perch, k, scale) { const o = [0, .9, -.9, 1.8, -1.8, 2.7, -2.
   };
   var rebuildTrees = (cx, cz) => {
     const QS = gfxHigh ? 1 : 0.6, NR = NEARR * QS, R0 = LOD0R * QS;
-    treeC.set(cx, 0, cz); const cn = [0, 0, 0]; let pn = 0; for (const a of ARCH) for (const v of a) v.lod[0].n = v.lod[1].n = 0;
+    treeC.set(cx, 0, cz); const cn = [0, 0, 0]; for (const a of ARCH) for (const v of a) v.lod[0].n = v.lod[1].n = 0;
     const i0 = Math.floor((cx - NR) / CELL), i1 = Math.ceil((cx + NR) / CELL), j0 = Math.floor((cz - NR) / CELL), j1 = Math.ceil((cz + NR) / CELL);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       const x0 = (i + .5) * CELL - cx, z0 = (j + .5) * CELL - cz; if (x0 * x0 + z0 * z0 > (NR + CELL) * (NR + CELL)) continue;
@@ -449,7 +453,6 @@ function perchSpot(perch, k, scale) { const o = [0, .9, -.9, 1.8, -1.8, 2.7, -2.
       tint(t); cb.setRGB(sp.bark[0], sp.bark[1], sp.bark[2]).multiplyScalar(0.8 + 0.4 * t.r3);
       put(L, t.x, t.g - 0.3, t.z, S, wS, t.rot, c, cb);
       if (sp.core && L === A.lod[1]) { const k = (t.i + t.j & 1) + (t.em ? 1 : 0), m = cores[k % 3]; if (cn[k % 3] < C1 * 4) { M.compose(pos.set(t.x, t.g + A.cy * S, t.z), q, s.set(A.rx * S * wS * .6, A.ry * S * .62, A.rx * S * wS * .6)); m.setMatrixAt(cn[k % 3], M); m.setColorAt(cn[k % 3]++, c2.copy(c).multiplyScalar(t.sp === 7 ? .4 : .2)); } }
-      if (t.em && pn < 1200) { q.setFromAxisAngle(up, t.rot); M.compose(pos.set(t.x, t.g, t.z), q, s.set(t.H, t.H, t.H)); perchLimbs.setMatrixAt(pn++, M); }
       // understory: a young palm or sapling beside most trees, a shrub layer under the canopy
       if (d < 260 * QS && t.r3 < 0.8) {
         const us = t.r1 < 0.4 ? 6 : t.r1 < 0.7 ? 2 : 4, U = ARCH[us][t.r4 > .5 ? 1 : 0].lod[1];
@@ -457,7 +460,7 @@ function perchSpot(perch, k, scale) { const o = [0, .9, -.9, 1.8, -1.8, 2.7, -2.
       } else if (cn[2] < C1 * 4 && t.r3 < 0.8) { const ur = (5 + t.r4 * 4) * fade; M.compose(pos.set(t.x + (t.r3 - .4) * 13, t.g + ur * .8, t.z + (t.r4 - .5) * 13), q, s.set(ur, ur * 0.9, ur)); cores[2].setMatrixAt(cn[2], M); cores[2].setColorAt(cn[2]++, c2.setHSL(0.29 + (t.r2 - .5) * 0.08, 0.5, 0.1 + t.r3 * 0.08)); }
     }
     for (const a of ARCH) for (const v of a) for (const l of v.lod) { fin(l.wood, l.n); fin(l.leaves, l.n); }
-    cores.forEach((m, k) => fin(m, cn[k])); fin(perchLimbs, pn);
+    cores.forEach((m, k) => fin(m, cn[k]));
   };
   // the far forest: one lumpy crown per 26 m, coloured like the tree that stands there
   var rebuildFar = (cx, cz) => {
@@ -465,7 +468,7 @@ function perchSpot(perch, k, scale) { const o = [0, .9, -.9, 1.8, -1.8, 2.7, -2.
     const i0 = Math.floor((cx - FR) / FCELL), i1 = Math.ceil((cx + FR) / FCELL), j0 = Math.floor((cz - FR) / FCELL), j1 = Math.ceil((cz + FR) / FCELL);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       const x0 = (i + .5) * FCELL - cx, z0 = (j + .5) * FCELL - cz, d2 = x0 * x0 + z0 * z0; if (d2 > FR * FR || d2 < (NR - 30) * (NR - 30)) continue;
-      const t = treeAt(i * 2, j * 2); if (!t) continue; const k = (i + j * 2 & 3) % 3; if (n[k] >= FMAX) continue;
+      const t = treeAt(i * 2, j * 2); if (!t || t.sp === 11) continue; const k = (i + j * 2 & 3) % 3; if (n[k] >= FMAX) continue;
       const A = ARCH[t.sp][0], S = t.S * (0.45 + 0.55 * t.bank), w = Math.max(A.rx * S * 1.25, 13) * (0.9 + 0.35 * t.r4), h = Math.max(A.ry * S * 1.3, 6);
       q.setFromAxisAngle(up, t.rot); M.compose(pos.set(t.x, t.g + A.cy * S, t.z), q, s.set(w, h, w)); farCrowns[k].setMatrixAt(n[k], M);
       tint(t); farCrowns[k].setColorAt(n[k]++, t.sp === 7 ? c.multiplyScalar(.5) : c.multiply(c2.setRGB(.34, .52, .2)));
@@ -525,6 +528,25 @@ function lickPt(L, s, v, out) {
     L.pos = lickPt(L, 0, 0.5, new V3()); L.birds = []; L.seen = false;
   }
 }
+// ---------- river features: Victoria water lilies in quiet shallows, driftwood stranded on the banks ----------
+{
+  const padG = new THREE.CircleGeometry(1, 14); padG.rotateX(-Math.PI / 2);
+  const pads = inst(padG, new THREE.MeshLambertMaterial({ color: 0xffffff }), 9000, false), logs = inst(new THREE.CylinderGeometry(1, 0.8, 1, 7), barkMat, 1600, true);
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), one = new V3(); let np = 0, nl = 0;
+  for (let z = -5800; z < 5800; z += 7) for (const sd of [-1, 1]) {
+    const rx = riverX(z); if (cityM(rx, z) > 0.2) continue; const h1 = hash2(z * .37, sd * 3.1), h2 = hash2(z * .11 + 5, sd), patch = fbm(z * .008 + sd * 9, 3.3, 2);
+    let dPad = 0, dLog = 0; for (let d = 20; d < 260; d += 3) { const g = groundH(rx + sd * d, z); if (!dPad && g > -1.1) dPad = d; if (g > 0.5) { dLog = d; break; } }
+    if (!dLog || nearRoad(rx + sd * dLog, z, 40)) continue;
+    if (patch > .52 && dPad && np < 8990) for (let k = 0; k < 5; k++) {
+      const r = 0.7 + 1.1 * hash2(z + k, sd * 7), x = rx + sd * (dPad - 2 - 9 * hash2(z * 1.3, k + sd)), zz = z + (hash2(k * 3.3, z) - .5) * 7; if (groundH(x, zz) > -0.25) continue;
+      M.compose(one.set(x, 0.05 + k * .004, zz), q.identity(), new V3(r, 1, r)); pads.setMatrixAt(np, M); pads.setColorAt(np++, c.setHSL(0.27 + 0.06 * hash2(k, z), 0.55, 0.2 + 0.1 * h1));
+    }
+    if (h1 > .86 && nl < 1600) { const L = 5 + 11 * h2, r = 0.22 + 0.3 * hash2(z, 9 * sd); e.set(Math.PI / 2 + (h2 - .5) * .15, 0, h1 * 40, 'ZXY'); M.compose(one.set(rx + sd * dLog, groundH(rx + sd * dLog, z) + r * .5, z), q.setFromEuler(e), new V3(r, L, r)); logs.setMatrixAt(nl, M); logs.setColorAt(nl++, c.setRGB(1.6, 1.5, 1.4)); }
+  }
+  pads.count = np; logs.count = nl; pads.instanceMatrix.needsUpdate = logs.instanceMatrix.needsUpdate = true; if (np) pads.instanceColor.needsUpdate = true; if (nl) logs.instanceColor.needsUpdate = true;
+  window.__feat = { np, nl };
+}
+
 // ---------- roads, bridges, city ----------
 const cars = [];
 {
@@ -1020,6 +1042,9 @@ function setZen(v) { auto = v; $('zen').classList.toggle('on', v); }
 function setSound(v) { soundOn = v; $('snd').classList.toggle('on', v); if (AC) master.gain.setTargetAtTime(v ? 0.9 : 0, AC.currentTime, 0.2); }
 document.querySelectorAll('[data-bird]').forEach(b => b.onclick = () => setSpecies(b.dataset.bird));
 $('trip').onclick = () => setTrip(!tripOn); $('zen').onclick = () => setZen(!auto); $('snd').onclick = () => setSound(!soundOn); $('call').onclick = callFlock; $('land').onclick = () => requestLand(false);
+const PLACES = [['Deep forest', riverX(0), 30, 0, 0], ['Clay lick', riverX(-300) + 60, 16, -300, -0.35], ['Forest highway', riverX(-900), 45, -900, 0], ['Town', riverX(-1900), 70, -1900, 0], ['City', 560, 90, -2300, 0], ['Upriver', riverX(3200), 40, 3200, 0]]; let placeI = 0;
+function travel() { const [n, x, y, z, yw] = PLACES[placeI = (placeI + 1) % PLACES.length]; P.pos.set(x, y, z); P.yaw = yw; P.pitch = P.roll = 0; P.vel.set(-Math.sin(yw) * 18, 0, -Math.cos(yw) * 18); P.mode = 'fly'; P.perch = P.land = null; P.grace = T + 3; P.nextPerch = T + 60; camPos.copy(P.pos).add(new V3(Math.sin(yw) * 8, 3, Math.cos(yw) * 8)); treeC.x = farC.x = 1e9; toast('Travelled to: ' + n); }
+$('go').onclick = travel;
 const WXO = ['auto', 'clear', 'mist', 'rain', 'storm']; $('wx').onclick = () => setWx(WXO[(WXO.indexOf(wxMode) + 1) % 5]);
 document.querySelectorAll('button').forEach(b => b.addEventListener('keydown', e => e.preventDefault()));
 function begin() { const s = $('start'); if (!s) return; s.style.opacity = 0; setTimeout(() => s.remove(), 1500); try { initAudio(); AC.resume(); } catch (e) { } }
@@ -1028,7 +1053,7 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); if (e.repeat) return; keys[k] = true; begin();
   if (k === '1') setSpecies('macaw'); if (k === '2') setSpecies('kite'); if (k === '3') setSpecies('hornbill');
   if (k === 't') setTrip(!tripOn); if (k === 'c') callFlock(); if (k === 'x') releaseFlock(); if (k === 'z') setZen(!auto); if (k === 'm') setSound(!soundOn);
-  if (k === 'l') requestLand(false); if (k === 'v') $('wx').click();
+  if (k === 'l') requestLand(false); if (k === 'j') travel(); if (k === 'v') $('wx').click();
   if (k === 'h') document.body.classList.toggle('hide'); if (k === 'g') setGfx(!gfxHigh); if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
 });
 addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
@@ -1183,8 +1208,8 @@ const G = 9.81, A0 = 0.09, AS = 0.27, wind = new V3(), va = new V3(), vh = new V
 function thermalAt(x, y, z, f) { if (groundH(x, z) < 2) return -0.3; return Math.max(0, fbm(x * 0.004 + T * 0.003, z * 0.004, 2) - 0.52) * 22 * sstep(f - 10, f + 30, y) * (1 - sstep(350, 520, y)); }
 function requestLand(silent) {
   if (P.mode === 'perched') return takeOff(); if (P.mode === 'toPerch') { P.mode = 'fly'; P.perch = null; return; } if (P.mode !== 'fly') return;
-  const p = findPerch(P.pos.x, P.pos.z, P.yaw, 340); if (!p) { if (!silent) toast('No bare branch or clay lick in reach \u2014 fly out over the forest'); return; }
-  P.perch = p; P.mode = 'toPerch'; P.landT = T; P.autoPerch = !!silent; if (!silent) toast(p.lick ? 'Gliding in to the clay lick\u2026' : 'Gliding in to a bare branch above the canopy\u2026');
+  const p = findPerch(P.pos.x, P.pos.z, P.yaw, 340); if (!p) { if (!silent) toast('No emergent tree or clay lick in reach \u2014 fly on over the forest'); return; }
+  P.perch = p; P.mode = 'toPerch'; P.landT = T; P.autoPerch = !!silent; if (!silent) toast(p.lick ? 'Gliding in to the clay lick\u2026' : 'Gliding in to a bough of an emergent tree\u2026');
 }
 function takeOff() { if (SPECIES[speciesKey].kind === 'macaw') squawk('macaw', 0.22, 0, 1.05); P.mode = 'fly'; P.perch = null; P.land = null; P.vel.set(-Math.sin(P.yaw) * 7, 5, -Math.cos(P.yaw) * 7); P.cmd = 0.35; P.grace = T + 3; P.nextPerch = T + 80 + Math.random() * 50; }
 const FRZ = !!Q.get('frz');
@@ -1205,11 +1230,13 @@ function step(dt) {
   const manual = !!(turn || climb || boost || slow); if (manual) lastManual = T;
   const autoOn = auto && T - lastManual > 3, sp = SPECIES[speciesKey];
   if (P.mode === 'perched') {
-    P.vel.set(0, 0, 0); P.speed = 0; P.roll = 0; P.pitch += (0.6 - P.pitch) * Math.min(1, dt * 3);
+    P.vel.set(0, 0, 0); P.speed = 0; P.roll = 0;
+    const peck = P.perch && P.perch.lick ? 0.85 + 0.45 * Math.pow(Math.max(0, Math.sin((T - P.perchT) * 2.6)), 6) * sstep(0.25, 0.6, Math.sin((T - P.perchT) * 0.45 + 1)) : 0.6;   // clinging to the clay, biting off mouthfuls
+    P.pitch += (peck - P.pitch) * Math.min(1, dt * 9);
     player.update(dt, 0, 0, 1, 1, P.pitch);
     if (boostK || climb > 0.3 || (P.autoPerch && auto && T - P.perchT > 16)) takeOff();
   } else if (P.mode === 'final') {
-    if (stepLand(P, dt)) { P.mode = 'perched'; P.perchT = T; P.vel.set(0, 0, 0); if (!P.autoPerch) toast('Perched \u2014 Space to take off'); }
+    if (stepLand(P, dt)) { P.mode = 'perched'; P.perchT = T; P.vel.set(0, 0, 0); if (!P.autoPerch) toast(P.perch.lick ? 'On the clay lick, eating clay with the flock \u2014 Space to take off' : 'Perched \u2014 Space to take off'); }
     P.speed = P.vel.length(); player.update(dt, 1.2, 0, 0, sstep(0.4, 0.8, P.land.s), P.pitch);
     if (player.flapped) whoosh(0.04, 500);
   } else {
@@ -1320,6 +1347,6 @@ if (Q.get('land')) requestLand();
 if (Q.get('perch')) P.nextPerch = +Q.get('perch');
 if (Q.get('follow')) npcs.slice(0, 6).forEach(n => { n.state = 'follow'; n.pos.copy(P.pos).add(new V3(Math.random() * 6 - 3, 1, 4)); }), reslot();
 if (Q.get('hide')) document.body.classList.add('hide');
-window.__dbg = { P, npcs, camPos, camera, step, W, anchors, render, renderer, info: () => renderer.info.render.calls + " tris " + renderer.info.render.triangles };
+window.__dbg = { requestLand, travel, P, npcs, camPos, camera, step, W, anchors, render, renderer, info: () => renderer.info.render.calls + " tris " + renderer.info.render.triangles };
 for (let i = 0, n = +(Q.get('warp') || 0) * 30; i < n; i++) { if (Q.get('keys')) for (const k of Q.get('keys').split(',')) keys[k] = (i > n - 60); step(1 / 30); }
 requestAnimationFrame(frame);
