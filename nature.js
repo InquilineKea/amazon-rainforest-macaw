@@ -7,7 +7,7 @@ import { clone as skClone } from './vendor/addons/SkeletonUtils.js';
 const V3 = THREE.Vector3, loader = new GLTFLoader(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P0 = new V3(), S0 = new V3(), UP = new V3(0, 1, 0), COL = new THREE.Color();
 const load = n => new Promise((ok, no) => loader.load('assets/models/' + n + '.glb', ok, undefined, no));
 let X = null;   // context from main.js
-const MAXI = { hi: 70, lo: 420, plant: 500 };
+const MAXI = { hi: 70, lo: 520, far: 1500, plant: 500 };
 // ---- static models -> instanced batches (one InstancedMesh per material), normalised to unit height with the base at the origin
 function bake(root, filter) {
   root.updateMatrixWorld(true); const by = new Map();
@@ -18,9 +18,21 @@ function bake(root, filter) {
   for (const p of parts) { p.g.translate(-c.x, -bb.min.y, -c.z).scale(k, k, k); }
   return parts;
 }
-function batch(parts, cap, cast) {
+// distant LOD built on load: keep one leaf triangle in `keep`, enlarged about its centre so the crown keeps its cover, plus a plain trunk
+function farParts(parts, keep) {
+  const out = [], k = 1 / Math.sqrt(keep) * 0.85; let top = 1, low = 1;
+  for (const { m, g } of parts) {
+    if (!(m.alphaTest > 0 || m.transparent)) continue; const s = g.toNonIndexed(), P = s.attributes.position.array, U = s.attributes.uv.array, N = s.attributes.normal.array, p = [], u = [], nn = []; g.computeBoundingBox(); low = Math.min(low, g.boundingBox.min.y);
+    for (let t = 0, r = 7; t < P.length / 9; t++) { r = (r * 16807) % 2147483647; if (r / 2147483647 > keep) continue; const o = t * 9, cx = (P[o] + P[o + 3] + P[o + 6]) / 3, cy = (P[o + 1] + P[o + 4] + P[o + 7]) / 3, cz = (P[o + 2] + P[o + 5] + P[o + 8]) / 3;
+      for (let v = 0; v < 3; v++) { p.push(cx + (P[o + v * 3] - cx) * k, cy + (P[o + v * 3 + 1] - cy) * k, cz + (P[o + v * 3 + 2] - cz) * k); u.push(U[t * 6 + v * 2], U[t * 6 + v * 2 + 1]); nn.push(N[o + v * 3], N[o + v * 3 + 1], N[o + v * 3 + 2]); } }
+    const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); f.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); f.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); out.push({ m, g: f });
+  }
+  const h = Math.max(0.3, low + 0.12), tr = new THREE.CylinderGeometry(0.011, 0.018, h, 6, 1, true).translate(0, h / 2, 0); out.push({ m: { far: 1, color: 0x6b5a48, map: null }, g: tr });
+  return out;
+}
+function batch(parts, cap, cast, far) {
   return { n: 0, cap, meshes: parts.map(({ m, g }) => {
-    const leaf = m.alphaTest > 0 || m.transparent, mat = new THREE.MeshLambertMaterial({ map: m.map, alphaTest: leaf ? 0.45 : 0, side: leaf ? THREE.DoubleSide : THREE.FrontSide });
+    const leaf = m.alphaTest > 0 || m.transparent, mat = new THREE.MeshLambertMaterial({ map: m.map, color: m.far ? m.color : far ? 0xb4c8a4 : 0xffffff, alphaTest: leaf ? 0.45 : 0, side: leaf ? THREE.DoubleSide : THREE.FrontSide });
     
     const o = new THREE.InstancedMesh(g, mat, cap); o.frustumCulled = false; o.castShadow = cast; o.receiveShadow = true; o.count = 0; o.setColorAt(0, COL.set(1, 1, 1)); X.scene.add(o); return o;
   }) };
@@ -33,20 +45,20 @@ const fin = b => { for (const o of b.meshes) { o.count = b.n; o.instanceMatrix.n
 const T = { ready: false, trees: [], palms: [], under: [] };
 async function loadFlora() {
   const [a, al, b, bl, pl] = await Promise.all(['tree_a', 'tree_a_lo', 'tree_b', 'tree_b_lo', 'plants'].map(load));
-  T.trees = [[a, al], [b, bl]].map(([h, l]) => ({ hi: batch(bake(h.scene), MAXI.hi, true), lo: batch(bake(l.scene), MAXI.lo, false) }));
+  T.trees = [[a, al], [b, bl]].map(([h, l]) => { const lp = bake(l.scene); return { hi: batch(bake(h.scene), MAXI.hi, true), lo: batch(lp, MAXI.lo, false), far: batch(farParts(lp, 0.4), MAXI.far, false, true) }; });
   const groups = {}; pl.scene.traverse(o => { if (!o.isMesh) return; let n = o, k = null; while (n && !k) { k = /(Palm|Banana|Fern|Monstera)_B0\d+/.exec(n.name); n = n.parent; } if (k) (groups[k[0]] = groups[k[0]] || []).push(o); });
   for (const [k, ms] of Object.entries(groups)) { const set = new Set(ms), parts = bake(pl.scene, o => set.has(o)); if (!parts) continue; const b = batch(parts, MAXI.plant, k.startsWith('Palm')); b.kind = k; (k.startsWith('Palm') ? T.palms : T.under).push(b); }
   T.ready = true; X.dirty();
 }
 export const flora = {
-  begin() { if (!T.ready) return; for (const t of T.trees) t.hi.n = t.lo.n = 0; for (const b of [...T.palms, ...T.under]) b.n = 0; },
+  begin() { if (!T.ready) return; for (const t of T.trees) t.hi.n = t.lo.n = t.far.n = 0; for (const b of [...T.palms, ...T.under]) b.n = 0; },
   // returns true when a model stands in for this procedural tree
   tree(t, d, S, wS) {
-    if (!T.ready || t.em || d > 180) return false; const h = 0.33 + (t.r1 - .5) * .06;
+    const q = X.q(); if (!T.ready || t.em || d > (X.above() ? 45 : 340 * q)) return false; const h = 0.33 + (t.r1 - .5) * .06;
     COL.setHSL(h, 0.3, 0.5).multiplyScalar(1.45 + 0.35 * t.r3);
-    if (t.sp === 6) return put(T.palms[Math.floor(t.r2 * T.palms.length) % T.palms.length], t.x, t.g - 0.2, t.z, S * 1.25, 1, t.rot, COL);
-    if (t.sp !== 2 && t.sp !== 3 && t.sp !== 10 && t.sp !== 4) return false;
-    const m = T.trees[t.sp === 3 || t.sp === 4 ? 1 : 0]; return put(d < 75 && m.hi.n < m.hi.cap ? m.hi : m.lo, t.x, t.g - 0.4, t.z, S * 1.12, m === T.trees[0] ? 1.1 : 1.25, t.rot, COL);
+    if (t.sp === 6) return d < 180 * q && put(T.palms[Math.floor(t.r2 * T.palms.length) % T.palms.length], t.x, t.g - 0.2, t.z, S * 1.25, 1, t.rot, COL);
+    if (t.sp !== 2 && t.sp !== 3 && t.sp !== 10 && t.sp !== 4 && t.sp !== 8 && t.sp !== 9) return false;
+    const m = T.trees[t.sp === 3 || t.sp === 4 || t.sp === 9 ? 1 : 0]; return put(d < 75 * q && m.hi.n < m.hi.cap ? m.hi : d < 170 * q && m.lo.n < m.lo.cap ? m.lo : m.far, t.x, t.g - 0.4, t.z, S * 1.12, m === T.trees[0] ? 1.1 : 1.25, t.rot, COL);
   },
   // understory around every nearby tree: ferns, monstera, wild bananas
   under(t, d) {
@@ -54,7 +66,7 @@ export const flora = {
     for (let k = 0; k < 3; k++) { const h = X.hash2(t.i * 3.1 + k, t.j * 1.7 - k), b = T.under[Math.floor(h * 97) % T.under.length], a = h * 40, r = 2.5 + 5 * X.hash2(t.j + k, t.i), x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r, g = X.groundH(x, z); if (g < 0.5) continue;
       put(b, x, g - 0.05, z, b.kind.startsWith('Banana') ? 5 + 3 * h : b.kind.startsWith('Fern') ? 1.3 + h : 2 + 1.5 * h, 1, a * 3, COL); }
   },
-  end() { if (!T.ready) return; for (const t of T.trees) { fin(t.hi); fin(t.lo); } for (const b of [...T.palms, ...T.under]) fin(b); }
+  end() { if (!T.ready) return; for (const t of T.trees) { fin(t.hi); fin(t.lo); fin(t.far); } for (const b of [...T.palms, ...T.under]) fin(b); }
 };
 // ---- wildlife
 const A = { ready: false, capy: [], jag: null, toucans: [], dolphins: [], sites: [], seen: {} };
@@ -89,22 +101,11 @@ async function loadFauna() {
 }
 const near = (kind, p) => A.sites.filter(s => s.kind === kind).sort((a, b) => Math.abs(a.z - p.z) - Math.abs(b.z - p.z));
 let siteT = 0, capS = [], jagS = null; const tc = new V3();
-// morpho butterflies: two-wing instanced quads around the player
-const BN = 70, bGeo = new THREE.PlaneGeometry(0.5, 0.42).translate(0.25, 0, 0).rotateX(-Math.PI / 2), bMat = new THREE.MeshBasicMaterial({ color: 0x2f8cff, side: THREE.DoubleSide });
-let bfly = null;
 export function initNature(ctx) {
-  X = ctx; bfly = new THREE.InstancedMesh(bGeo, bMat, BN * 2); bfly.frustumCulled = false; X.scene.add(bfly);
+  X = ctx;
   loadFlora().catch(e => console.error('flora', e)); loadFauna().catch(e => console.error('fauna', e));
 }
 export function updateNature(dt, T0, p, rain) {
-  // butterflies drift over the canopy and banks near the bird
-  let n = 0; const cx = Math.floor(p.x / 22), cz = Math.floor(p.z / 22);
-  if (rain < 0.3) for (let i = -4; i <= 4 && n < BN; i++) for (let j = -4; j <= 4 && n < BN; j++) {
-    const h = X.hash2(cx + i, cz + j); if (h > 0.4) continue; const ph = h * 100, x = (cx + i + .5) * 22 + Math.sin(T0 * .4 + ph) * 8, z = (cz + j + .5) * 22 + Math.cos(T0 * .33 + ph * 2) * 8, f = X.floorAt(x, z); if (f < 1) continue;
-    const y = f + 1.5 + 2 * Math.sin(T0 * .9 + ph) + 3 * h, yaw = T0 * .5 + ph, fl = Math.sin(T0 * 14 + ph * 7) * 1.1;
-    for (const s of [1, -1]) { Q.setFromEuler(new THREE.Euler(0, yaw + (s < 0 ? Math.PI : 0), fl * s, 'YXZ')); M.compose(P0.set(x, y, z), Q, S0.set(1.3, 1.3, s * 1.3)); bfly.setMatrixAt(n * 2 + (s > 0 ? 0 : 1), M); } n++;
-  }
-  bfly.count = n * 2; bfly.instanceMatrix.needsUpdate = true;
   if (!A.ready) return;
   if ((siteT -= dt) < 0) { siteT = 1.5; capS = near('capy', p).slice(0, 2); jagS = near('jag', p)[0]; }
   A.capy.forEach((a, i) => {

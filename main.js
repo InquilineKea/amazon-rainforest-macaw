@@ -1349,6 +1349,7 @@ function step(dt) {
   P.fwd.set(-Math.sin(P.yaw) * Math.cos(P.pitch), Math.sin(P.pitch), -Math.cos(P.yaw) * Math.cos(P.pitch));
   player.group.position.copy(P.pos); player.group.rotation.set(P.pitch, P.yaw, P.roll);
   updateNpcs(dt); updateCars(dt); updateLicks(dt); updateNature(dt, T, P.pos, W.rain); updateFruit(); updateSpix(dt);
+  { const ab = P.pos.y - Math.max(0, groundH(P.pos.x, P.pos.z)) > (aboveCanopy ? 38 : 46); if (ab !== aboveCanopy) { aboveCanopy = ab; treeC.x = 1e9; } }
   if (Math.hypot(P.pos.x - treeC.x, P.pos.z - treeC.z) > 50) rebuildTrees(P.pos.x + P.fwd.x * 40, P.pos.z + P.fwd.z * 40);
   if (Math.hypot(P.pos.x - farC.x, P.pos.z - farC.z) > 220) rebuildFar(P.pos.x + P.fwd.x * 150, P.pos.z + P.fwd.z * 150);
   sun.target.position.copy(P.pos); sun.position.copy(P.pos).addScaledVector(sunDir, 800);
@@ -1402,7 +1403,8 @@ if (Q.get('land')) requestLand();
 if (Q.get('perch')) P.nextPerch = +Q.get('perch');
 if (Q.get('follow')) npcs.slice(0, 6).forEach(n => { n.state = 'follow'; n.pos.copy(P.pos).add(new V3(Math.random() * 6 - 3, 1, 4)); }), reslot();
 if (Q.get('hide')) document.body.classList.add('hide');
-initNature({ scene, groundH, floorAt, riverX, cityM, nearRoad, hash2, toast, fwd: P.fwd, dirty: () => { treeC.x = 1e9; }, lickNear: (x, z) => LICKS.some(L => Math.abs(z - L.z) < 140), fwdFix: { capy: 0, jag: 0, toucan: 0, dolphin: 0 }, pitchSign: { dolphin: 1 } });
+let aboveCanopy = false;
+initNature({ above: () => aboveCanopy, q: () => gfxHigh ? 1 : 0.55, scene, groundH, floorAt, riverX, cityM, nearRoad, hash2, toast, fwd: P.fwd, dirty: () => { treeC.x = 1e9; }, lickNear: (x, z) => LICKS.some(L => Math.abs(z - L.z) < 140), fwdFix: { capy: 0, jag: 0, toucan: 0, dolphin: 0 }, pitchSign: { dolphin: 1 } });
 window.__aud = () => ({ state: AC && AC.state, macaw: SMP.macaw.length, forest: !!SMP.forest, howler: !!SMP.howler, playing: macawN });
 window.__dbg = { natureDbg, spix, fruit: () => [fruitM.count, P.food, P.perch && P.perch.fruit],  requestLand, travel, P, npcs, camPos, camera, step, W, anchors, render, renderer, info: () => renderer.info.render.calls + " tris " + renderer.info.render.triangles };
 for (let i = 0, n = +(Q.get('warp') || 0) * 30; i < n; i++) { if (Q.get('keys')) for (const k of Q.get('keys').split(',')) keys[k] = (i > n - 60); step(1 / 30); }
