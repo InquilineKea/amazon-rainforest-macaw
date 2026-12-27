@@ -199,14 +199,54 @@ function renderReflection() {
 const CELL = 13, NEARR = 760, LOD0R = 210, FARR = 2700, FCELL = 26, C0 = 220, C1 = 2600, FMAX = 30000;
 const windU = { uTime: { value: 0 }, uWind: { value: 2 } };
 function lump(seed, x, y, z) { return 1 + 0.55 * (fbm(x * 1.7 + seed, z * 1.7 + y * 2.3 + seed, 3) - 0.5) + 0.3 * (fbm(x * 4.5 + seed, z * 4.5 + y * 5, 2) - .5); }
+// a crown is a cluster of rounded sub-crowns: cellular noise gives the lobes (geometry) and the leaf clumps (shader)
+function lobes(seed, x, y, z) {
+  const f = 1.7; x = x * f + seed * 3.1; y = y * f + seed; z = z * f - seed * 1.7; const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z); let d1 = 9, d2 = 9;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+    const cx = ix + a, cy = iy + b, cz = iz + c, dx = cx + hash2(cx + cy * 17.3, cz - 4.1) - x, dy = cy + hash2(cy + cz * 13.7, cx + 9.2) - y, dz = cz + hash2(cz + cx * 11.9, cy - 2.6) - z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  return [d1, d2];
+}
+function crownMat(mat) {
+  sway(mat, false); const base = mat.onBeforeCompile;
+  mat.onBeforeCompile = sh => {
+    base(sh);
+    sh.vertexShader = 'varying vec3 vObj,vObjN,vSeed;varying mat3 vN2V;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    vObj=position; vObjN=normal;
+    #ifdef USE_INSTANCING
+    vSeed=mod(instanceMatrix[3].xzx*.731,64.); vN2V=normalMatrix*mat3(instanceMatrix);
+    #else
+    vSeed=vec3(0.); vN2V=normalMatrix;
+    #endif`);
+    sh.fragmentShader = `varying vec3 vObj,vObjN,vSeed;varying mat3 vN2V;
+    vec3 chash(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
+    ` + sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+    {
+      vec3 cq=vObj*3.4+vSeed, ci=floor(cq-.5), cf=cq-ci, cb=vec3(0.); float c1=9., c2=9., cid=0.;
+      for(int a=0;a<=1;a++)for(int b=0;b<=1;b++)for(int c=0;c<=1;c++){
+        vec3 g=vec3(float(a),float(b),float(c)), h=chash(ci+g), r=g+h*.8+.1-cf; float d=dot(r,r);
+        if(d<c1){c2=c1;c1=d;cb=r;cid=h.y;}else if(d<c2)c2=d;
+      }
+      float edge=sqrt(c2)-sqrt(c1);
+      vec3 gN=normalize(vObjN);
+      float ndv=abs(dot(normalize(vN2V*gN),normalize(vViewPosition)));
+      if(edge<.16&&ndv<.5) discard;
+      vec3 cN=vN2V*(-cb); normal=normalize(normal+.9*cN/max(length(cN),1e-4));
+      diffuseColor.rgb*=(.3+.7*smoothstep(0.,.4,edge))*(.78+.5*cid);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.3,1.12,.55),step(.82,cid)*.6);
+    }`);
+  };
+  mat.customProgramCacheKey = () => 'crown'; return mat;
+}
 function crownGeo(seed, flat, sw = 18, sh = 12) {
   const g = new THREE.SphereGeometry(1, sw, sh), p = g.attributes.position, c = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const d = lump(seed, x, y, z);
+    const wl = lobes(seed, x, y, z), d = lump(seed, x, y, z) * (1.12 - 0.5 * wl[0]);
     x *= d; z *= d; y *= d; if (y < 0) y *= flat;
     p.setXYZ(i, x, y, z);
-    const b = 0.16 + 0.95 * sstep(-0.7, 0.9, y) + 0.25 * (vnoise(x * 4 + seed, z * 4 + y * 3) - .5);
+    const b = (0.16 + 0.95 * sstep(-0.7, 0.9, y) + 0.25 * (vnoise(x * 4 + seed, z * 4 + y * 3) - .5)) * (0.5 + 0.5 * sstep(0, 0.3, wl[1] - wl[0]));
     c[i * 3] = b * (0.8 + 0.25 * b); c[i * 3 + 1] = b; c[i * 3 + 2] = b * (1.05 - 0.3 * b);
   }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals(); return g;
@@ -236,7 +276,7 @@ const leafTex = canvasTex(512, 256, (g, R) => {
     g.fillStyle = `rgba(${l},${l},${l * 0.85 | 0},${a})`; g.beginPath(); g.ellipse(x, y, r, r * (0.4 + R() * 0.5), R() * 3, 0, 7); g.fill();
     if (x < 10) { g.beginPath(); g.ellipse(x + 512, y, r, r * 0.6, 0, 0, 7); g.fill(); }
   }
-}); leafTex.wrapS = leafTex.wrapT = THREE.RepeatWrapping; leafTex.repeat.set(3, 2);
+}); leafTex.wrapS = leafTex.wrapT = THREE.RepeatWrapping; leafTex.repeat.set(7, 4);
 const lanceolate = (g, L, W) => { g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(L * .3, -W, L * .75, -W * .7, L, 0); g.bezierCurveTo(L * .75, W * .7, L * .3, W, 0, 0); g.fill(); };
 // placeholder spray until the leaf photos load
 const cardTex = canvasTex(512, 512, (g, R) => {
@@ -290,7 +330,7 @@ function mergeGeos(list) {
   const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(pos, 3)); m.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); m.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); m.setIndex(new THREE.BufferAttribute(idx, 1)); return m;
 }
 const PL = new V3(0.29, 1.2075, 0.075), PD = new V3(0.18, 0.015, 0.05).normalize();
-const treeMat = sway(new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTex }), false);
+const treeMat = crownMat(new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTex }));
 const texL = new THREE.TextureLoader(), photo = (u, f) => texL.load(u, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (f) f(t); });
 const mkLeaf = (tex, u) => { const m = sway(new THREE.MeshLambertMaterial({ vertexColors: true, map: tex, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide }), true); if (u) photo(u, t => { m.map = t; m.needsUpdate = true; }); return m; };
 // leaf materials: 0 broadleaf photo, 1 feathery (legume) photo, 2 palm frond, 3 cecropia, 4 blossom
@@ -393,8 +433,8 @@ const ARCH = SP.map((sp, si) => [0, 1].map(vr => {
   return { sp, perch: t.perch, cy: t.cy, rx: t.rx, ry: t.ry, lod: [{ cap: C0, wood: inst(t.hi.wood, woodMat, C0, true), leaves: inst(t.hi.leaves, lm, C0, true), n: 0 }, { cap: C1, wood: inst(t.lo.wood, woodMat, C1, false), leaves: inst(t.lo.leaves, lm, C1, true), n: 0 }] };
 }));
 const FLAT = [0.6, 0.45, 0.4], SEED = [1, 7, 13];
-const cores = SEED.map((s, k) => inst(crownGeo(s, FLAT[k], 10, 7), treeMat, C1 * 4, false));
-const farCrowns = SEED.map((s, k) => inst(crownGeo(s, FLAT[k], 12, 8), treeMat, FMAX, false));
+const cores = SEED.map((s, k) => inst(crownGeo(s, FLAT[k], 12, 8), treeMat, C1 * 4, false));
+const farCrowns = SEED.map((s, k) => inst(crownGeo(s, FLAT[k], 14, 9), treeMat, FMAX, false));
 const WHITE = new THREE.Color(1, 1, 1), treeC = new V3(1e9, 0, 0), farC = new V3(1e9, 0, 0);
 const HSP = [[42, 12], [40, 10], [24, 10], [22, 9], [27, 10], [12, 9], [13, 11], [22, 8], [30, 8], [28, 8], [24, 8], [18, 12]];
 function treeAt(i, j) {
