@@ -4,3 +4,19 @@ Scanned tree geometry and trunk textures are derived from Poly Haven island_tree
 
 The scarlet macaw model (bird.bin, macaw.jpg) is derived from "Scarlet Macaw in Flight - Rigged Bird" by s8819296 (https://sketchfab.com/3d-models/ef6095c4e529416a996d3985fb212499), licensed CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). It was reduced in triangle count and re-posed.
 HDRI sky (sky.jpg, env.jpg and the ambient light coefficients) is derived from Poly Haven kloofendal_38d_partly_cloudy_puresky (CC0).
+
+3D models (assets/models/, loaded with the three.js GLTFLoader; all reduced in triangle count and texture size), licensed CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/):
+- "Jungle Tree" by gelmi.com.br (https://sketchfab.com/3d-models/jungle-tree-b760147faadf41eabb2bb6cb85274d8a)
+- "Jungle Tree" by kobaltsecond6c7d6150917a4267 (https://sketchfab.com/3d-models/jungle-tree-46f83ec5f6c04abf9d509c1070f67d1e)
+- "Tropical Plants Pack M02P" by MozzarellaARC (https://sketchfab.com/3d-models/tropical-plants-pack-m02p-2f093afb792742438f0f7ba7eaab90f0)
+- "capybara" by Ear.Rodriguez (https://sketchfab.com/3d-models/95f171f43a9149438988de80c30eaf35)
+- "jaguar" by Ear.Rodriguez (https://sketchfab.com/3d-models/91c61c329d2a4668816f81f08dfcd492)
+- "Toucan Bird" by sevketkabatas (https://sketchfab.com/3d-models/eb77223ebfd946e69fb58ffe9ad32adf)
+- "Amazon River Dolphin" by Animal Maker (https://sketchfab.com/3d-models/eb60f5a0288241e0acc8f83bed37d1e8)
+
+Sound (assets/snd/):
+- macaw1-7.mp3: scarlet macaw (Ara macao) calls cut from a recording by Richard Borrmann, XC1005554, www.xeno-canto.org/1005554, CC BY 4.0. Trimmed, filtered and level-adjusted.
+- forest.mp3: excerpt of "Toucans singing in the Amazonian rainforest, Brazil" by Felix Blume (via Wikimedia Commons / freesound 404114), CC0.
+- howler.mp3: "Howler monkey" by David O'Hara (Wikimedia Commons), CC BY 3.0. Trimmed and filtered.
+
+three.js and its GLTFLoader / BufferGeometryUtils / SkeletonUtils addons (vendor/) are MIT licensed.

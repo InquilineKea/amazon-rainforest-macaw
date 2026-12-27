@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.js';
+import { initNature, updateNature, flora, natureDbg } from './nature.js';
 const V3 = THREE.Vector3;
 const Q = new URLSearchParams(location.search);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -442,13 +443,14 @@ function perchSpot(perch, k, scale) { const o = [0, .9, -.9, 1.8, -1.8, 2.7, -2.
   };
   var rebuildTrees = (cx, cz) => {
     const QS = gfxHigh ? 1 : 0.6, NR = NEARR * QS, R0 = LOD0R * QS;
-    treeC.set(cx, 0, cz); const cn = [0, 0, 0]; for (const a of ARCH) for (const v of a) v.lod[0].n = v.lod[1].n = 0;
+    treeC.set(cx, 0, cz); const cn = [0, 0, 0]; for (const a of ARCH) for (const v of a) v.lod[0].n = v.lod[1].n = 0; flora.begin();
     const i0 = Math.floor((cx - NR) / CELL), i1 = Math.ceil((cx + NR) / CELL), j0 = Math.floor((cz - NR) / CELL), j1 = Math.ceil((cz + NR) / CELL);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       const x0 = (i + .5) * CELL - cx, z0 = (j + .5) * CELL - cz; if (x0 * x0 + z0 * z0 > (NR + CELL) * (NR + CELL)) continue;
       const t = treeAt(i, j); if (!t) continue; const d = Math.hypot(t.x - cx, t.z - cz); if (d > NR) continue;
       const fade = (1 - sstep(NR - 90, NR, d)) * (0.45 + 0.55 * t.bank); if (fade < 0.05) continue;
       const A = ARCH[t.sp][t.r2 > .5 ? 1 : 0], sp = A.sp, S = t.S * fade, wS = 0.9 + 0.35 * t.r4;
+      flora.under(t, d); if (fade > 0.99 && flora.tree(t, d, S, wS)) continue;
       const L = d < R0 && A.lod[0].n < C0 ? A.lod[0] : A.lod[1]; if (L.n >= L.cap) continue;
       tint(t); cb.setRGB(sp.bark[0], sp.bark[1], sp.bark[2]).multiplyScalar(0.8 + 0.4 * t.r3);
       put(L, t.x, t.g - 0.3, t.z, S, wS, t.rot, c, cb);
@@ -459,7 +461,7 @@ function perchSpot(perch, k, scale) { const o = [0, .9, -.9, 1.8, -1.8, 2.7, -2.
         if (U.n < U.cap) { c2.setHSL(0.27 + (t.r2 - .5) * .1, 0.5, 0.5).multiplyScalar(0.55 + 0.3 * t.r3); put(U, t.x + (t.r3 - .4) * 13, t.g - 0.2, t.z + (t.r4 - .5) * 13, (5 + 6 * t.r2) * (0.5 + 0.5 * t.bank), 1.5, t.rot * 3, c2, cb); }
       } else if (cn[2] < C1 * 4 && t.r3 < 0.8) { const ur = (5 + t.r4 * 4) * fade; M.compose(pos.set(t.x + (t.r3 - .4) * 13, t.g + ur * .8, t.z + (t.r4 - .5) * 13), q, s.set(ur, ur * 0.9, ur)); cores[2].setMatrixAt(cn[2], M); cores[2].setColorAt(cn[2]++, c2.setHSL(0.29 + (t.r2 - .5) * 0.08, 0.5, 0.1 + t.r3 * 0.08)); }
     }
-    for (const a of ARCH) for (const v of a) for (const l of v.lod) { fin(l.wood, l.n); fin(l.leaves, l.n); }
+    for (const a of ARCH) for (const v of a) for (const l of v.lod) { fin(l.wood, l.n); fin(l.leaves, l.n); } flora.end();
     cores.forEach((m, k) => fin(m, cn[k]));
   };
   // the far forest: one lumpy crown per 26 m, coloured like the tree that stands there
@@ -957,13 +959,26 @@ function initAudio() {
   noiseBuf = AC.createBuffer(1, AC.sampleRate * 3, AC.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const ns = AC.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true; ns.start();
   const b1 = AC.createBiquadFilter(), g1 = AC.createGain(); b1.type = 'bandpass'; b1.frequency.value = 450; b1.Q.value = 0.4; g1.gain.value = 0.07; ns.connect(b1); b1.connect(g1); g1.connect(master);
-  const b2 = AC.createBiquadFilter(), g2 = AC.createGain(), l2 = AC.createOscillator(), lg2 = AC.createGain(); b2.type = 'bandpass'; b2.frequency.value = 6200; b2.Q.value = 6; g2.gain.value = 0.012; l2.frequency.value = 17; lg2.gain.value = 0.01;
+  const b2 = AC.createBiquadFilter(), g2 = AC.createGain(), l2 = AC.createOscillator(), lg2 = AC.createGain(); b2.type = 'bandpass'; b2.frequency.value = 6200; b2.Q.value = 6; g2.gain.value = 0; l2.frequency.value = 17; lg2.gain.value = 0.01;
   l2.connect(lg2); lg2.connect(g2.gain); l2.start(); ns.connect(b2); b2.connect(g2); g2.connect(master);
   const rf = AC.createBiquadFilter(); rf.type = 'highpass'; rf.frequency.value = 1700; rainG = AC.createGain(); rainG.gain.value = 0; ns.connect(rf); rf.connect(rainG); rainG.connect(master);
   windF = AC.createBiquadFilter(); windF.type = 'bandpass'; windF.frequency.value = 260; windF.Q.value = 0.6; windG = AC.createGain(); windG.gain.value = 0; ns.connect(windF); windF.connect(windG); windG.connect(master);
   for (const f of [55, 58.5]) { const o = AC.createOscillator(), g = AC.createGain(); o.frequency.value = f; g.gain.value = 0.12; o.connect(g); g.connect(tripBus); o.start(); }
-  setTimeout(chirpLoop, 800); setTimeout(tripLoop, 500);
+  setTimeout(tripLoop, 500); loadSamples();
 }
+// real field recordings: scarlet macaw calls, Amazon forest ambience, distant howler monkeys
+const SMP = { macaw: [], forest: null, howler: null }; let macawN = 0, lastClip = -1;
+async function loadSamples() {
+  const get = async n => AC.decodeAudioData(await (await fetch('assets/snd/' + n + '.mp3')).arrayBuffer());
+  get('forest').then(b => { SMP.forest = b; const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; g.gain.linearRampToValueAtTime(0.5, AC.currentTime + 4); s.connect(g); g.connect(master); s.start(); }).catch(() => { setTimeout(chirpLoop, 800); });
+  for (let i = 1; i <= 7; i++) get('macaw' + i).then(b => SMP.macaw.push(b)).catch(() => {});
+  get('howler').then(b => { SMP.howler = b; setTimeout(howlLoop, 25000 + Math.random() * 30000); }).catch(() => {});
+}
+function playClip(buf, vol, pan, rate, lpf) {
+  const s = AC.createBufferSource(), g = AC.createGain(), p = AC.createStereoPanner(), f = AC.createBiquadFilter(); s.buffer = buf; s.playbackRate.value = rate; f.type = 'lowpass'; f.frequency.value = lpf; g.gain.value = vol; p.pan.value = clamp(pan, -1, 1);
+  s.connect(f); f.connect(g); g.connect(p); p.connect(master); const w = AC.createGain(); w.gain.value = 0.25; p.connect(w); w.connect(wet); s.start(); return s;
+}
+function howlLoop() { if (AC.state === 'running' && W.rain < 0.5 && cityM(P.pos.x, P.pos.z) < 0.2) playClip(SMP.howler, 0.16, Math.random() * 1.6 - .8, 1, 1400); setTimeout(howlLoop, 70000 + Math.random() * 90000); }
 function voice(type, pan, dest) { const o = AC.createOscillator(), g = AC.createGain(), p = AC.createStereoPanner(); o.type = type; p.pan.value = clamp(pan, -1, 1); g.gain.value = 0; o.connect(g); g.connect(p); p.connect(dest || master); p.connect(wet); return { o, g }; }
 function chirpLoop() {
   const t = AC.currentTime + 0.05, pan = Math.random() * 2 - 1, vol = (0.008 + Math.random() * 0.03) * (1 - 0.85 * W.rain), k = Math.floor(Math.random() * 5), { o, g } = voice('sine', pan); let end = t + 1;
@@ -995,7 +1010,7 @@ function updateLicks(dt) {
     });
     for (const r of L.birds) { r.b.update(dt, 0, 0, 1, 1, r.pitch); r.b.group.rotation.set(r.pitch + 0.12 * Math.sin(T * 1.3 + r.ph) * sstep(0.2, 0.7, Math.sin(T * 0.31 + r.ph)), r.yaw + 0.25 * Math.sin(T * 0.4 + r.ph), 0); }
     if (d < 320 && !L.seen) { L.seen = true; toast('A clay lick \u2014 macaws gather on the bare bank to eat the mineral-rich clay. Press L to land with them.'); }
-    if (d < 420 && (lickSq -= dt) < 0) { lickSq = 1.5 + Math.random() * 5; fl.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw)); squawk('macaw', 0.2 * (1 - d / 450), clamp(((L.pos.x - P.pos.x) * fl.x + (L.pos.z - P.pos.z) * fl.z) / 120, -1, 1), 0.9 + Math.random() * 0.35); }
+    if (d < 420 && (lickSq -= dt) < 0) { lickSq = 3 + Math.random() * 7; fl.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw)); squawk('macaw', 0.2 * (1 - d / 450), clamp(((L.pos.x - P.pos.x) * fl.x + (L.pos.z - P.pos.z) * fl.z) / 120, -1, 1), 0.9 + Math.random() * 0.35); }
   }
   if ((placeT -= dt) < 0) {
     placeT = 1; const m = cityM(P.pos.x, P.pos.z), now = m > 0.5 ? 'city' : nearRoad(P.pos.x, P.pos.z, 60) ? 'road' : '';
@@ -1020,7 +1035,10 @@ function screech(s, dur, vol, pan, rate) {
 }
 function squawk(kind, vol, pan, rate = 1) {
   if (!AC) return; const t = AC.currentTime + 0.02;
-  if (kind === 'macaw') {
+  if (kind === 'macaw' && SMP.macaw.length) {
+    if (macawN >= 3 || AC.state !== 'running') return; let k; do k = Math.floor(Math.random() * SMP.macaw.length); while (k === lastClip && SMP.macaw.length > 1); lastClip = k;
+    const far = clamp(1 - vol / 0.22, 0, 1), s = playClip(SMP.macaw[k], Math.min(0.9, vol * 2.6), pan, clamp(rate, 0.93, 1.08) * (0.97 + Math.random() * 0.06), 9000 - 5500 * far); macawN++; s.onended = () => macawN--;
+  } else if (kind === 'macaw') {
     screech(t, 0.62, vol * 1.5, pan, rate); screech(t + 0.72, 0.45, vol * 1.2, pan, rate * 1.04); if (vol > 0.25) screech(t + 1.3, 0.5, vol * 1.3, pan, rate * 0.97);
   } else if (kind === 'kite') {
     const { o, g } = voice('sine', pan), v = AC.createOscillator(), vg = AC.createGain(); v.frequency.setValueAtTime(6, t); v.frequency.linearRampToValueAtTime(22, t + 1); vg.gain.value = 220; v.connect(vg); vg.connect(o.frequency);
@@ -1293,7 +1311,7 @@ function step(dt) {
   }
   P.fwd.set(-Math.sin(P.yaw) * Math.cos(P.pitch), Math.sin(P.pitch), -Math.cos(P.yaw) * Math.cos(P.pitch));
   player.group.position.copy(P.pos); player.group.rotation.set(P.pitch, P.yaw, P.roll);
-  updateNpcs(dt); updateCars(dt); updateLicks(dt);
+  updateNpcs(dt); updateCars(dt); updateLicks(dt); updateNature(dt, T, P.pos, W.rain);
   if (Math.hypot(P.pos.x - treeC.x, P.pos.z - treeC.z) > 50) rebuildTrees(P.pos.x + P.fwd.x * 40, P.pos.z + P.fwd.z * 40);
   if (Math.hypot(P.pos.x - farC.x, P.pos.z - farC.z) > 220) rebuildFar(P.pos.x + P.fwd.x * 150, P.pos.z + P.fwd.z * 150);
   sun.target.position.copy(P.pos); sun.position.copy(P.pos).addScaledVector(sunDir, 800);
@@ -1347,6 +1365,8 @@ if (Q.get('land')) requestLand();
 if (Q.get('perch')) P.nextPerch = +Q.get('perch');
 if (Q.get('follow')) npcs.slice(0, 6).forEach(n => { n.state = 'follow'; n.pos.copy(P.pos).add(new V3(Math.random() * 6 - 3, 1, 4)); }), reslot();
 if (Q.get('hide')) document.body.classList.add('hide');
-window.__dbg = { requestLand, travel, P, npcs, camPos, camera, step, W, anchors, render, renderer, info: () => renderer.info.render.calls + " tris " + renderer.info.render.triangles };
+initNature({ scene, groundH, floorAt, riverX, cityM, nearRoad, hash2, toast, fwd: P.fwd, dirty: () => { treeC.x = 1e9; }, lickNear: (x, z) => LICKS.some(L => Math.abs(z - L.z) < 140), fwdFix: { capy: 0, jag: 0, toucan: 0, dolphin: 0 }, pitchSign: { dolphin: 1 } });
+window.__aud = () => ({ state: AC && AC.state, macaw: SMP.macaw.length, forest: !!SMP.forest, howler: !!SMP.howler, playing: macawN });
+window.__dbg = { natureDbg, requestLand, travel, P, npcs, camPos, camera, step, W, anchors, render, renderer, info: () => renderer.info.render.calls + " tris " + renderer.info.render.triangles };
 for (let i = 0, n = +(Q.get('warp') || 0) * 30; i < n; i++) { if (Q.get('keys')) for (const k of Q.get('keys').split(',')) keys[k] = (i > n - 60); step(1 / 30); }
 requestAnimationFrame(frame);
