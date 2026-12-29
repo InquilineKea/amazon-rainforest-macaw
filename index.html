@@ -1,5 +1,14 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Amazon Flight</title>
+<meta name="description" content="Fly a scarlet macaw, black kite or hornbill down an Amazon river, over rainforest, clay licks and a river city. A 3D flight simulator in your browser.">
+<link rel="canonical" href="https://inquilinekea.github.io/amazon-rainforest-macaw/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Amazon Flight">
+<meta property="og:description" content="Fly a scarlet macaw, black kite or hornbill down an Amazon river, over rainforest, clay licks and a river city. A 3D flight simulator in your browser.">
+<meta property="og:url" content="https://inquilinekea.github.io/amazon-rainforest-macaw/">
+<meta property="og:image" content="https://thealexkchen.github.io/img/share/amazon-flight.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:Georgia,'Times New Roman',serif;color:#f4efe2}
@@ -25,7 +34,7 @@ button.on{background:rgba(244,239,226,.85);color:#16241a}
 <div id="info" class="ui"><h1>AMAZON FLIGHT</h1><div id="stats"></div></div>
 <div id="help" class="ui">
 W/S or &uarr;/&darr; &mdash; climb / descend<br>A/D or &larr;/&rarr; &mdash; bank &nbsp;(or drag the mouse)<br>Space &mdash; flap hard &nbsp;&middot;&nbsp; Shift &mdash; slow glide<br>
-C &mdash; call &nbsp;&middot;&nbsp; X &mdash; release flock<br>L &mdash; land on a tree or clay lick / take off &nbsp;&middot;&nbsp; V &mdash; weather &nbsp;&middot;&nbsp; N &mdash; time of day<br>J &mdash; travel (forest, clay lick, highway, town, city)<br>1&ndash;5 &mdash; bird &nbsp;&middot;&nbsp; T &mdash; ayahuasca<br>Z &mdash; zen autopilot &nbsp;&middot;&nbsp; M &mdash; sound &nbsp;&middot;&nbsp; G &mdash; graphics &nbsp;&middot;&nbsp; H &mdash; hide UI</div>
+C &mdash; call &nbsp;&middot;&nbsp; X &mdash; release flock<br>L &mdash; land on a tree or clay lick / take off &nbsp;&middot;&nbsp; V &mdash; weather &nbsp;&middot;&nbsp; N &mdash; time of day<br>J &mdash; travel (forest, clay lick, highway, town, city)<br>1&ndash;5 &mdash; bird &nbsp;&middot;&nbsp; T &mdash; ayahuasca<br>Z &mdash; zen autopilot &nbsp;&middot;&nbsp; M &mdash; sound &nbsp;&middot;&nbsp; G &mdash; graphics &nbsp;&middot;&nbsp; H &mdash; hide UI<br><a style="color:inherit" href="https://thealexkchen.github.io/project-index.html">More by Alex K. Chen</a></div>
 <div id="toast"></div>
 <div id="bar" class="ui">
 <button data-bird="macaw" class="on">Scarlet Macaw</button>
@@ -45,5 +54,6 @@ C &mdash; call &nbsp;&middot;&nbsp; X &mdash; release flock<br>L &mdash; land on
 <button id="trip">Ayahuasca</button>
 </div>
 <div id="start"><h1>AMAZON FLIGHT</h1><p>click to take wing &mdash; headphones recommended</p></div>
+<script>if(!(()=>{try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}})())document.querySelector("#start p").textContent="This page draws in 3D and needs WebGL, which this browser has switched off. Try another browser, or turn on graphics acceleration in its settings."</script>
 <script type="module" src="./main.js"></script>
 </body></html>
