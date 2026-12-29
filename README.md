@@ -1,5 +1,7 @@
 # Amazon Flight
 
+[**Fly it**](https://inquilinekea.github.io/amazon-rainforest-macaw/)
+
 An interactive 3D flight simulator: fly a scarlet macaw (or black kite, or great hornbill) down an Amazon river — rainforest, clay licks, weather, a highway and a river city — with an optional ayahuasca mode. Pure static [Three.js](https://threejs.org) site, no build step.
 
 **Play:** open `index.html` from any static host (e.g. GitHub Pages), click to start.
